@@ -2,3 +2,5 @@ bin/
 out/
 out-tests/
 *.ser
+*.class
+.DS_Store
