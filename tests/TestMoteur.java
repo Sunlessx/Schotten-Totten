@@ -80,7 +80,7 @@ public class TestMoteur {
 
     static void testEvaluateur() {
         EvaluateurCombinaison ev = new EvaluateurCombinaison();
-        Set<ModeCombat> normal = modes(ModeCombat.NORMAL);
+        Set<ModeCombat> normal = modes();
 
         Combinaison sc = ev.evaluer(liste(clan(Couleur.ROUGE, 5), clan(Couleur.ROUGE, 6), clan(Couleur.ROUGE, 7)), normal);
         Combinaison br = ev.evaluer(liste(clan(Couleur.ROUGE, 5), clan(Couleur.BLEU, 5), clan(Couleur.VERT, 5)), normal);
@@ -209,7 +209,7 @@ public class TestMoteur {
         check(ext.getPiocheTactique().getNombreCartes() == 13, "13 cartes tactiques avec extensions");
 
         exige("extensions interdites en mode de base", () -> new Partie(new JoueurHumain("X"), new JoueurHumain("Y"), ModePartie.BASE, true, 1));
-        exige("joueurs identiques", () -> { Joueur j = new JoueurHumain("X"); new Partie(j, j, ModePartie.BASE); });
+        exige("joueurs identiques", () -> { Joueur j = new JoueurHumain("X"); new Partie(j, j, ModePartie.BASE, false, 1); });
         exige("0 manche", () -> new Partie(new JoueurHumain("X"), new JoueurHumain("Y"), ModePartie.BASE, false, 0));
 
         // ids uniques
@@ -393,7 +393,7 @@ public class TestMoteur {
         ja.recevoirCarte(joker2);
         j.jouerAction(ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, joker1, j.getPlateau().getBorne(1)));
         check(j.getBornesCibles(ja, joker2).isEmpty(), "2eme joker : aucune borne");
-        check(j.getPlateau().compterTroupes(ja, TypeTroupeElite.JOKER) == 1, "1 joker pose");
+        check(ja.aPoseJoker(), "1 joker pose");
 
         // Colin-Maillard et Combat de boue
         Partie m = nouvellePartie(ModePartie.TACTIQUE, true, 1);
@@ -423,10 +423,11 @@ public class TestMoteur {
         ra.recevoirCarte(banshee);
         // B protege (on simule directement la pose du rempart par B)
         br1.proteger(rb);
-        check(br1.estProtegee(rb) && br1.getCoteProtege() == rb, "rempart pose");
+        check(br1.estProtegee(rb) && !br1.estProtegee(ra), "rempart pose");
         exige("banshee sur cartes protegees", () -> r.jouerAction(ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, banshee, br1).avecCible(cible, null)));
         check(banshee.getBornesCibles(r, ra).isEmpty(), "borne protegee non ciblable");
-        check(!br1.proteger(rb), "un seul rempart par borne");
+        check(!br1.proteger(rb), "pas deux remparts du meme cote");
+        check(br1.proteger(ra) && br1.estProtegee(ra), "chaque joueur peut proteger son cote");
 
         // Banshee valide
         Partie bs = nouvellePartie(ModePartie.TACTIQUE, true, 1);
@@ -526,9 +527,14 @@ public class TestMoteur {
         va.recevoirCarte(ravitaillement);
         int avant = rv.getPiocheClan().getNombreCartes();
         rv.jouerAction(ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, ravitaillement, null));
-        check(va.getMain().size() == 7 + 1 - 1 + 2, "ravitaillement : +2 cartes");
+        check(va.getMain().size() == 7 + 2 && rv.getNbRemisesEnAttente() == 2,
+                "ravitaillement : +2 cartes, 2 cartes en trop a remettre");
         check(rv.getPiocheClan().getNombreCartes() == avant - 2, "pioche clan -2");
-        check(rv.getTypesPiochePossibles().isEmpty(), "main > 7 : pas de pioche supplementaire");
+        exige("piocher avant de remettre les cartes en trop", () -> rv.piocher(TypePioche.CLAN));
+        rv.remettreSousPioche(va.getMain().get(0));
+        rv.remettreSousPioche(va.getMain().get(0));
+        check(va.getMain().size() == 7, "ravitaillement : main ramenee a 7");
+        check(rv.getTypesPiochePossibles().isEmpty(), "main pleine : pas de pioche supplementaire");
         rv.changerJoueur();
 
         // Pioche tactique : le joueur choisit

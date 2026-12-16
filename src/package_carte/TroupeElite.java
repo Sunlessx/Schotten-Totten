@@ -13,16 +13,14 @@ import package_plateau.Borne;
  * Troupe d'élite : une carte Tactique qui se joue comme une carte Clan dont
  * la couleur et/ou la valeur sont choisies au moment de la revendication.
  *
- * <p>L'évaluateur de combinaisons choisit automatiquement la meilleure
- * couleur et la meilleure valeur possibles parmi
- * {@link #getValeursPossibles()}.</p>
+ * <p>Ce choix est fait par l'évaluateur de combinaisons, qui essaie toutes
+ * les couleurs et toutes les valeurs de {@link #getValeursPossibles()} et
+ * retient la meilleure combinaison.</p>
  */
-public class TroupeElite extends CarteTactique implements CarteEvaluable {
+public class TroupeElite extends CarteTactique {
 
     private static final long serialVersionUID = 1L;
     private final TypeTroupeElite type;
-    private Couleur couleurChoisie;
-    private int valeurChoisie;
 
     /**
      * Crée une troupe d'élite.
@@ -33,8 +31,6 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
     public TroupeElite(int id, TypeTroupeElite type) {
         super(id, getNomType(type));
         this.type = type;
-        this.couleurChoisie = null;
-        this.valeurChoisie = (type == TypeTroupeElite.ESPION) ? 7 : 0;
     }
 
     private static String getNomType(TypeTroupeElite type) {
@@ -65,41 +61,15 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
         return type;
     }
 
-    @Override
-    public Couleur getCouleur() {
-        return couleurChoisie;
-    }
-
-    @Override
-    public int getValeur() {
-        return valeurChoisie;
-    }
-
     /**
-     * Fixe la couleur de la troupe.
+     * Indique si une carte est un Joker.
      *
-     * @param couleur la couleur choisie
-     * @throws IllegalArgumentException si la couleur est nulle
+     * @param c la carte testée
+     * @return {@code true} si la carte est une troupe d'élite de type Joker
      */
-    public void choisirCouleur(Couleur couleur) {
-        if (couleur == null) {
-            throw new IllegalArgumentException("Couleur invalide");
-        }
-        couleurChoisie = couleur;
-    }
-
-    /**
-     * Fixe la valeur de la troupe.
-     *
-     * @param valeur la valeur choisie
-     * @throws IllegalArgumentException si la valeur n'est pas autorisée pour
-     *         ce type de troupe
-     */
-    public void choisirValeur(int valeur) {
-        if (!valeurAutorisee(valeur)) {
-            throw new IllegalArgumentException("Valeur non autorisée");
-        }
-        valeurChoisie = valeur;
+    public static boolean estJoker(Carte c) {
+        return c instanceof TroupeElite
+                && ((TroupeElite) c).getType() == TypeTroupeElite.JOKER;
     }
 
     /**
@@ -122,36 +92,12 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
         }
     }
 
-    /**
-     * Indique si une valeur est autorisée pour ce type de troupe.
-     *
-     * @param valeur la valeur testée
-     * @return {@code true} si la valeur est autorisée
-     */
-    public boolean valeurAutorisee(int valeur) {
-        for (int possible : getValeursPossibles()) {
-            if (possible == valeur) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Indique si la couleur et la valeur de la troupe ont été fixées.
-     *
-     * @return {@code true} si la troupe est configurée
-     */
-    public boolean estConfiguree() {
-        return couleurChoisie != null && valeurAutorisee(valeurChoisie);
-    }
-
     @Override
     public String getDescription() {
         switch (type) {
             case JOKER:
                 return "Carte Clan de couleur et de valeur (1 à 9) au choix. "
-                        + "Un seul Joker par joueur.";
+                        + "Un seul Joker par joueur : le second reste en main.";
             case ESPION:
                 return "Carte Clan de valeur 7 et de couleur au choix.";
             case PORTE_BOUCLIER:
@@ -165,17 +111,10 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
 
     @Override
     public List<Borne> getBornesCibles(Partie p, Joueur j) {
-        List<Borne> bornes = new ArrayList<>();
-        if (type == TypeTroupeElite.JOKER
-                && p.getPlateau().compterTroupes(j, TypeTroupeElite.JOKER) > 0) {
-            return bornes;
+        if (type == TypeTroupeElite.JOKER && j.aPoseJoker()) {
+            return new ArrayList<>();
         }
-        for (Borne b : p.getPlateau().getBornes()) {
-            if (b.peutRecevoir(j)) {
-                bornes.add(b);
-            }
-        }
-        return bornes;
+        return p.getBornesAccessibles(j);
     }
 
     @Override
@@ -187,13 +126,8 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
                     "Cette troupe d'élite ne peut pas être posée sur cette borne.");
         }
         borne.poser(this, j);
-    }
-
-    @Override
-    public String toString() {
-        if (estConfiguree()) {
-            return getNom() + " (" + couleurChoisie + " " + valeurChoisie + ")";
+        if (type == TypeTroupeElite.JOKER) {
+            j.marquerJokerPose();
         }
-        return getNom();
     }
 }

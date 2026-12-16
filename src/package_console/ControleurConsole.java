@@ -11,6 +11,7 @@ import package_carte.Carte;
 import package_carte.CarteClan;
 import package_carte.CarteRuse;
 import package_carte.CarteTactique;
+import package_carte.TroupeElite;
 import package_carte.TypePioche;
 import package_jeu.CoupInvalideException;
 import package_jeu.EtatPartie;
@@ -352,6 +353,11 @@ public class ControleurConsole {
                     + "vous en avez déjà joué une de plus que votre adversaire.");
             return null;
         }
+        if (TroupeElite.estJoker(tactique) && joueur.aPoseJoker()) {
+            vue.afficherErreur("Vous avez déjà posé un Joker cette manche : "
+                    + "le second reste dans votre main.");
+            return null;
+        }
         if (!tactique.peutEtreJouee(partie, joueur)) {
             vue.afficherErreur("Cette carte ne peut pas être jouée actuellement.");
             return null;
@@ -491,8 +497,8 @@ public class ControleurConsole {
     private void demanderRemises(Partie partie, Joueur joueur) throws CoupInvalideException {
         while (partie.getNbRemisesEnAttente() > 0) {
             vue.afficherMain(partie, joueur);
-            vue.afficher(" Chasseur de tête : remettez " + partie.getNbRemisesEnAttente()
-                    + " carte(s) sous leur pioche.");
+            vue.afficher(" Remettez " + partie.getNbRemisesEnAttente()
+                    + " carte(s) de votre main sous leur pioche.");
             Carte carte = choisirCarte("Carte à remettre", joueur.getMain(), false);
             partie.remettreSousPioche(carte);
         }

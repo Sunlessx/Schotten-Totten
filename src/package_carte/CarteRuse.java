@@ -75,7 +75,8 @@ public class CarteRuse extends CarteTactique {
                 return "Prenez une carte Clan adverse sur une borne non "
                         + "revendiquée et posez-la de votre côté.";
             case RAVITAILLEMENT:
-                return "Piochez immédiatement 2 cartes Clan.";
+                return "Piochez immédiatement 2 cartes Clan (remettez sous la "
+                        + "pioche les cartes en trop au-delà de la main maximale).";
             default:
                 return "";
         }

@@ -21,6 +21,7 @@ public abstract class Joueur implements Serializable {
     private final String nom;
     private final List<Carte> main;
     private int nbTactiquesJouees;
+    private boolean jokerPose;
 
     /**
      * Crée un joueur avec une main vide.
@@ -65,6 +66,24 @@ public abstract class Joueur implements Serializable {
     }
 
     /**
+     * Indique si le joueur a déjà posé un Joker pendant la manche. Le livret
+     * l'oblige alors à garder le second Joker en main jusqu'à la fin, même si
+     * le premier a quitté le plateau (Banshee, Stratège).
+     *
+     * @return {@code true} si le joueur a déjà posé un Joker
+     */
+    public boolean aPoseJoker() {
+        return jokerPose;
+    }
+
+    /**
+     * Note que le joueur a posé son Joker.
+     */
+    public void marquerJokerPose() {
+        jokerPose = true;
+    }
+
+    /**
      * Ajoute une carte à la main du joueur.
      *
      * @param carte la carte reçue
@@ -95,12 +114,13 @@ public abstract class Joueur implements Serializable {
     }
 
     /**
-     * Vide la main et remet le compteur de cartes Tactique à zéro, pour
-     * préparer une nouvelle manche.
+     * Vide la main et remet à zéro le compteur de cartes Tactique et le Joker
+     * posé, pour préparer une nouvelle manche.
      */
     public void reinitialiser() {
         main.clear();
         nbTactiquesJouees = 0;
+        jokerPose = false;
     }
 
     @Override

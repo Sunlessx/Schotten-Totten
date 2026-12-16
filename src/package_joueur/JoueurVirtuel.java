@@ -28,15 +28,6 @@ public class JoueurVirtuel extends Joueur {
     }
 
     /**
-     * Retourne la stratégie du joueur.
-     *
-     * @return la stratégie actuelle
-     */
-    public Strategie getStrategie() {
-        return strategie;
-    }
-
-    /**
      * Change la stratégie du joueur.
      *
      * @param strategie la nouvelle stratégie

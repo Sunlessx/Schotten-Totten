@@ -11,6 +11,7 @@ import package_carte.CarteClan;
 import package_carte.CarteTactique;
 import package_carte.FabriqueCarte;
 import package_carte.Pioche;
+import package_carte.TroupeElite;
 import package_carte.TypePioche;
 import package_joueur.ActionJeu;
 import package_joueur.Joueur;
@@ -77,18 +78,6 @@ public class Partie implements Serializable {
     private boolean aPioche;
     private int passesConsecutifs;
     private int remisesEnAttente;
-
-    /**
-     * Crée une partie d'une seule manche, sans extensions.
-     *
-     * @param joueur1 le premier joueur
-     * @param joueur2 le second joueur
-     * @param mode le mode de jeu
-     * @throws IllegalArgumentException si les joueurs sont nuls ou identiques
-     */
-    public Partie(Joueur joueur1, Joueur joueur2, ModePartie mode) {
-        this(joueur1, joueur2, mode, false, 1);
-    }
 
     /**
      * Crée une partie. Elle doit ensuite être démarrée avec
@@ -264,24 +253,6 @@ public class Partie implements Serializable {
     }
 
     /**
-     * Retourne le mode de jeu.
-     *
-     * @return le mode de jeu
-     */
-    public ModePartie getMode() {
-        return mode;
-    }
-
-    /**
-     * Indique si les cartes d'extension sont utilisées.
-     *
-     * @return {@code true} si les extensions sont activées
-     */
-    public boolean isExtensions() {
-        return extensions;
-    }
-
-    /**
      * Retourne le plateau de la manche en cours.
      *
      * @return le plateau
@@ -392,7 +363,7 @@ public class Partie implements Serializable {
 
     /**
      * Retourne le nombre de cartes que le joueur courant doit encore remettre
-     * sous les pioches (Chasseur de tête).
+     * sous les pioches (Chasseur de tête ou Ravitaillement).
      *
      * @return le nombre de cartes à remettre
      */
@@ -601,18 +572,28 @@ public class Partie implements Serializable {
     }
 
     /**
-     * Retourne les cartes que l'adversaire du joueur courant pourrait encore
-     * poser, du point de vue de ce dernier : les pioches et les deux mains
-     * (ses propres cartes en main ne comptent pas dans une preuve de
-     * revendication).
+     * Retourne les cartes que l'adversaire pourrait encore poser, du point de
+     * vue du joueur qui revendique : les pioches et les deux mains (ses
+     * propres cartes en main ne comptent pas dans une preuve de
+     * revendication). Si l'adversaire a déjà posé un Joker pendant la manche,
+     * l'autre Joker ne lui est plus jouable.
      */
-    private List<Carte> getCartesInconnues() {
+    private List<Carte> getCartesInconnues(Joueur adversaire) {
         List<Carte> cartes = new ArrayList<>(piocheClan.getCartes());
         if (piocheTactique != null) {
             cartes.addAll(piocheTactique.getCartes());
         }
         cartes.addAll(joueur1.getMain());
         cartes.addAll(joueur2.getMain());
+        if (adversaire.aPoseJoker()) {
+            List<Carte> sansJoker = new ArrayList<>();
+            for (Carte c : cartes) {
+                if (!TroupeElite.estJoker(c)) {
+                    sansJoker.add(c);
+                }
+            }
+            return sansJoker;
+        }
         return cartes;
     }
 
@@ -626,7 +607,7 @@ public class Partie implements Serializable {
      */
     public List<Borne> getBornesRevendicables(Joueur j) {
         List<Borne> bornes = new ArrayList<>();
-        List<Carte> inconnues = getCartesInconnues();
+        List<Carte> inconnues = getCartesInconnues(getAdversaire(j));
         for (Borne b : plateau.getBornes()) {
             if (b.peutRevendiquer(j, inconnues)) {
                 bornes.add(b);
@@ -657,7 +638,8 @@ public class Partie implements Serializable {
         if (borne == null || plateau.getBorne(borne.getNumero()) != borne) {
             throw new CoupInvalideException("Borne inconnue.");
         }
-        boolean revendiquee = borne.revendiquer(joueurCourant, getCartesInconnues());
+        boolean revendiquee = borne.revendiquer(joueurCourant,
+                getCartesInconnues(getAdversaire(joueurCourant)));
         if (revendiquee) {
             passesConsecutifs = 0;
             verifierVictoire();
@@ -849,7 +831,8 @@ public class Partie implements Serializable {
 
     /**
      * Remet une carte de la main du joueur courant sous la pioche qui lui
-     * correspond (Clan ou Tactique), après un Chasseur de tête.
+     * correspond (Clan ou Tactique), après un Chasseur de tête ou un
+     * Ravitaillement.
      *
      * @param carte la carte à remettre
      * @throws CoupInvalideException si aucune remise n'est attendue ou si la
@@ -869,7 +852,9 @@ public class Partie implements Serializable {
 
     /**
      * Effet du Ravitaillement (extension) : le joueur pioche immédiatement
-     * deux cartes Clan.
+     * deux cartes Clan. S'il dépasse ainsi la taille maximale de la main, il
+     * doit remettre les cartes en trop sous leur pioche (voir
+     * {@link #remettreSousPioche(Carte)}).
      *
      * @param j le joueur qui joue la carte
      */
@@ -877,6 +862,8 @@ public class Partie implements Serializable {
         for (int i = 0; i < CARTES_RAVITAILLEMENT && !piocheClan.estVide(); i++) {
             j.recevoirCarte(piocheClan.tirer());
         }
+        // La carte Ravitaillement est encore en main : elle sera retirée ensuite.
+        remisesEnAttente = Math.max(0, j.getMain().size() - 1 - getTailleMain());
     }
 
     /**
