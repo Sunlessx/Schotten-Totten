@@ -29,4 +29,4 @@ java -p out -m schottenTotten/package_console.Main
 | `package_jeu` | moteur de la partie, sauvegarde |
 | `package_console` | interface en ligne de commande |
 
-Les tests du moteur sont dans `tests/TestMoteur.java` (à compiler avec le résultat de la compilation des sources dans le classpath, puis `java TestMoteur`).
+Les tests du moteur sont dans `tests/` : `TestMoteur` (règles une par une) et `TestApprofondi` (parties aléatoires vérifiées par un oracle indépendant, `java TestApprofondi [nbParties] [graine]`). À compiler avec le résultat de la compilation des sources dans le classpath.
