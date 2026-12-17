@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.Set;
 
 import package_carte.Carte;
-import package_carte.CarteClan;
+import package_carte.CarteEvaluable;
 import package_carte.Couleur;
 import package_carte.TroupeElite;
+import package_carte.TypeTroupeElite;
 import package_plateau.ModeCombat;
 
 /**
@@ -28,26 +29,51 @@ public class EvaluateurCombinaison {
      */
     public EvaluateurCombinaison() {
     }
+    
+    private static class ResultatEvaluation {
+        private Combinaison meilleure;
+        private List<Couleur> couleurs;
+        private List<Integer> valeurs;
+    }
+    
+    public Combinaison evaluer(List<Carte> cartes,
+            Set<ModeCombat> modesCombat) {
 
-    /**
-     * Évalue une combinaison complète.
-     *
-     * @param cartes les cartes d'un côté de la borne
-     * @param modesCombat les modes de combat actifs sur la borne (ensemble
-     *        vide en règles normales)
-     * @return la meilleure combinaison réalisable avec ces cartes
-     * @throws IllegalArgumentException si les paramètres sont invalides ou si
-     *         le nombre de cartes ne correspond pas au mode de combat
-     */
-    public Combinaison evaluer(List<Carte> cartes, Set<ModeCombat> modesCombat) {
+        return evaluer(cartes, modesCombat, false);
+    }
+    
+    public Combinaison evaluer(List<Carte> cartes,
+            Set<ModeCombat> modesCombat, boolean enregistrerChoix) {
+
         if (cartes == null || modesCombat == null) {
             throw new IllegalArgumentException("Paramètres invalides");
         }
+
         if (cartes.size() != getCapacite(modesCombat)) {
-            throw new IllegalArgumentException("Combinaison incomplète ou invalide");
+            throw new IllegalArgumentException(
+                    "Combinaison incomplète ou invalide");
         }
-        return chercherMeilleureCombinaison(cartes, new ArrayList<Couleur>(),
-                new ArrayList<Integer>(), modesCombat, 0);
+
+        ResultatEvaluation resultat = new ResultatEvaluation();
+        chercherMeilleureCombinaison(cartes, new ArrayList<>(),
+                new ArrayList<>(), modesCombat, 0,
+                resultat, enregistrerChoix);
+        if (enregistrerChoix) {
+            for (int i = 0; i < cartes.size(); i++) {
+
+                if (cartes.get(i) instanceof TroupeElite) {
+
+                    TroupeElite troupe = (TroupeElite) cartes.get(i);
+
+                    if (!troupe.estConfiguree()) {
+                        troupe.choisirCouleur(resultat.couleurs.get(i));
+                        troupe.choisirValeur(resultat.valeurs.get(i));
+                    }
+                }
+            }
+        }
+
+        return resultat.meilleure;
     }
 
     private int getCapacite(Set<ModeCombat> modesCombat) {
@@ -57,54 +83,61 @@ public class EvaluateurCombinaison {
         return CAPACITE_NORMALE;
     }
 
-    private Combinaison chercherMeilleureCombinaison(List<Carte> cartes,
+    private void chercherMeilleureCombinaison(List<Carte> cartes,
             List<Couleur> couleurs, List<Integer> valeurs,
-            Set<ModeCombat> modesCombat, int indice) {
-
+            Set<ModeCombat> modesCombat, int indice,
+            ResultatEvaluation resultat, boolean enregistrerChoix) {
+    	
+        // Cas d'arrêt : toutes les cartes ont été traitées
         if (indice == cartes.size()) {
-            return evaluerCombinaison(couleurs, valeurs, modesCombat);
+            Combinaison combinaison = evaluerCombinaison(
+                    couleurs, valeurs, modesCombat);
+            if (resultat.meilleure == null
+                    || comparer(combinaison, resultat.meilleure) > 0) {
+                resultat.meilleure = combinaison;
+                if (enregistrerChoix) {
+                    resultat.couleurs = new ArrayList<>(couleurs);
+                    resultat.valeurs = new ArrayList<>(valeurs);
+                }
+            }
+            return;
         }
-
         Carte carte = cartes.get(indice);
 
-        if (carte instanceof TroupeElite) {
+        // Cas 1 : troupe d'élite non configurée
+        if (carte instanceof TroupeElite
+                && !((TroupeElite) carte).estConfiguree()) {
             TroupeElite troupe = (TroupeElite) carte;
-            Combinaison meilleure = null;
-
             for (Couleur couleur : Couleur.values()) {
                 for (int valeur : troupe.getValeursPossibles()) {
                     couleurs.add(couleur);
                     valeurs.add(valeur);
 
-                    Combinaison resultat = chercherMeilleureCombinaison(
-                            cartes, couleurs, valeurs, modesCombat, indice + 1);
+                    chercherMeilleureCombinaison(
+                            cartes, couleurs, valeurs, modesCombat,
+                            indice + 1, resultat, enregistrerChoix);
 
                     couleurs.remove(couleurs.size() - 1);
                     valeurs.remove(valeurs.size() - 1);
-
-                    if (meilleure == null || comparer(resultat, meilleure) > 0) {
-                        meilleure = resultat;
-                    }
                 }
             }
-            return meilleure;
+            return;
         }
 
-        if (!(carte instanceof CarteClan)) {
+        // Cas 2 : carte Clan ou troupe d'élite déjà configurée
+        if (!(carte instanceof CarteEvaluable)) {
             throw new IllegalArgumentException("Carte non évaluable");
         }
+        CarteEvaluable carteEvaluable = (CarteEvaluable) carte;
+        couleurs.add(carteEvaluable.getCouleur());
+        valeurs.add(carteEvaluable.getValeur());
 
-        CarteClan clan = (CarteClan) carte;
-        couleurs.add(clan.getCouleur());
-        valeurs.add(clan.getValeur());
-
-        Combinaison resultat = chercherMeilleureCombinaison(
-                cartes, couleurs, valeurs, modesCombat, indice + 1);
+        chercherMeilleureCombinaison(
+                cartes, couleurs, valeurs, modesCombat,
+                indice + 1, resultat, enregistrerChoix);
 
         couleurs.remove(couleurs.size() - 1);
         valeurs.remove(valeurs.size() - 1);
-
-        return resultat;
     }
 
     private Combinaison evaluerCombinaison(List<Couleur> couleurs,
@@ -112,6 +145,7 @@ public class EvaluateurCombinaison {
 
         int somme = calculerSomme(valeurs);
 
+        // Colin-Maillard : seule la somme compte
         if (modesCombat.contains(ModeCombat.COLIN_MAILLARD)) {
             return new Combinaison(TypeCombinaison.SOMME, somme);
         }
@@ -136,8 +170,9 @@ public class EvaluateurCombinaison {
     }
 
     private boolean memeCouleur(List<Couleur> couleurs) {
+        Couleur premiereCouleur = couleurs.get(0);
         for (Couleur couleur : couleurs) {
-            if (couleur != couleurs.get(0)) {
+            if (couleur != premiereCouleur) {
                 return false;
             }
         }
@@ -145,8 +180,9 @@ public class EvaluateurCombinaison {
     }
 
     private boolean memeValeur(List<Integer> valeurs) {
+        int premiereValeur = valeurs.get(0);
         for (int valeur : valeurs) {
-            if (valeur != valeurs.get(0)) {
+            if (valeur != premiereValeur) {
                 return false;
             }
         }
@@ -173,6 +209,23 @@ public class EvaluateurCombinaison {
         return somme;
     }
 
+    private int getPuissance(TypeCombinaison type) {
+        switch (type) {
+            case SUITE_COULEUR:
+                return 5;
+            case BRELAN:
+                return 4;
+            case COULEUR:
+                return 3;
+            case SUITE:
+                return 2;
+            case SOMME:
+                return 1;
+            default:
+                throw new IllegalArgumentException("Type de combinaison inconnu");
+        }
+    }
+
     /**
      * Compare deux combinaisons : d'abord leur type, puis leur somme.
      *
@@ -182,10 +235,11 @@ public class EvaluateurCombinaison {
      *         faible, égale ou plus forte que {@code b}
      */
     public int comparer(Combinaison a, Combinaison b) {
-        // Les types sont déclarés du plus fort au plus faible.
-        int ordre = Integer.compare(b.getType().ordinal(), a.getType().ordinal());
-        if (ordre != 0) {
-            return ordre;
+        int puissanceA = getPuissance(a.getType());
+        int puissanceB = getPuissance(b.getType());
+
+        if (puissanceA != puissanceB) {
+            return Integer.compare(puissanceA, puissanceB);
         }
         return Integer.compare(a.getSomme(), b.getSomme());
     }
@@ -215,6 +269,7 @@ public class EvaluateurCombinaison {
         }
 
         List<Carte> simulation = new ArrayList<>(cartesAdversaire);
+
         return chercherCombinaison(cible, simulation, cartesDisponibles,
                 modesCombat, capacite, 0);
     }
@@ -223,31 +278,37 @@ public class EvaluateurCombinaison {
             List<Carte> cartesDisponibles, Set<ModeCombat> modesCombat,
             int capacite, int debut) {
 
+        // Cas d'arrêt : combinaison complète
         if (simulation.size() == capacite) {
-            return comparer(evaluer(simulation, modesCombat), cible) > 0;
+            Combinaison combinaisonSimulee = evaluer(simulation, modesCombat);
+            return comparer(combinaisonSimulee, cible) > 0;
         }
 
+        // Vérifier s'il reste suffisamment de cartes
         int cartesManquantes = capacite - simulation.size();
         if (cartesDisponibles.size() - debut < cartesManquantes) {
             return false;
         }
 
+        // Tester les cartes disponibles
         for (int i = debut; i < cartesDisponibles.size(); i++) {
             Carte c = cartesDisponibles.get(i);
 
-            if (!(c instanceof CarteClan) && !(c instanceof TroupeElite)) {
+            if (!(c instanceof CarteEvaluable)) {
                 continue;
             }
             if (simulation.contains(c)) {
                 continue;
             }
-            if (TroupeElite.estJoker(c) && contientJoker(simulation)) {
+            if (estJoker(c) && contientJoker(simulation)) {
                 continue;
             }
 
             simulation.add(c);
+
             boolean peutGagner = chercherCombinaison(cible, simulation,
                     cartesDisponibles, modesCombat, capacite, i + 1);
+
             simulation.remove(simulation.size() - 1);
 
             if (peutGagner) {
@@ -257,9 +318,14 @@ public class EvaluateurCombinaison {
         return false;
     }
 
+    private boolean estJoker(Carte c) {
+        return c instanceof TroupeElite
+                && ((TroupeElite) c).getType() == TypeTroupeElite.JOKER;
+    }
+
     private boolean contientJoker(List<Carte> cartes) {
         for (Carte c : cartes) {
-            if (TroupeElite.estJoker(c)) {
+            if (estJoker(c)) {
                 return true;
             }
         }

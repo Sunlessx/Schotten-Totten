@@ -14,8 +14,7 @@ import package_plateau.Borne;
  *
  * <p>Elle se joue sur une borne non revendiquée et protège les cartes du
  * joueur qui la pose sur cette borne : elles ne peuvent plus être ciblées par
- * une Banshee ni par un Traître adverse. La carte part ensuite dans la
- * défausse, la protection reste.</p>
+ * une Banshee ni par un Traître adverse.</p>
  */
 public class CarteRempart extends CarteTactique {
 
@@ -56,6 +55,5 @@ public class CarteRempart extends CarteTactique {
                     "Le Rempart ne peut pas être posé sur cette borne.");
         }
         borne.proteger(j);
-        p.defausser(this);
     }
 }

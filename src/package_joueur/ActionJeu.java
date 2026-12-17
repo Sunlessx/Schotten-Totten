@@ -62,7 +62,7 @@ public class ActionJeu {
         if (type == TypeAction.POSER_CARTE && borne == null) {
             throw new IllegalArgumentException("Une borne est requise pour poser une carte.");
         }
-        return new ActionJeu(type, carte, borne, null, null, null);
+        return new ActionJeu(type, carte, borne, null, null, new ArrayList<TypePioche>());
     }
 
     /**
@@ -71,7 +71,8 @@ public class ActionJeu {
      * @return l'action « passer »
      */
     public static ActionJeu passer() {
-        return new ActionJeu(TypeAction.PASSER, null, null, null, null, null);
+        return new ActionJeu(TypeAction.PASSER, null, null, null, null,
+                new ArrayList<TypePioche>());
     }
 
     /**

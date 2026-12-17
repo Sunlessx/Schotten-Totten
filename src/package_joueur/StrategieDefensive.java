@@ -1,7 +1,13 @@
 package package_joueur;
 
 import java.util.List;
+import java.util.Set;
 
+import package_carte.CarteModeCombat;
+import package_carte.CarteRempart;
+import package_combinaison.Combinaison;
+import package_combinaison.EvaluateurCombinaison;
+import package_plateau.ModeCombat;
 import package_carte.Carte;
 import package_carte.CarteClan;
 import package_carte.CarteRuse;
@@ -41,6 +47,10 @@ public class StrategieDefensive extends StrategieBase {
         ActionJeu banshee = essayerBanshee(partie, joueur);
         if (banshee != null) {
             return banshee;
+        }
+        ActionJeu tactique = essayerAutresTactiques(partie, joueur);
+        if (tactique != null) {
+            return tactique;
         }
         return super.choisirAction(partie, joueur);
     }
@@ -96,5 +106,142 @@ public class StrategieDefensive extends StrategieBase {
         }
         return ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, banshee, cible)
                 .avecCible(plusForte, null);
+    }
+    
+    @Override
+    protected boolean estCarteSupportee(Carte carte) {
+        return true;
+    }
+    
+    private ActionJeu essayerTraitre(Partie partie,
+            Joueur joueur, CarteRuse ruse) {
+        Joueur adversaire = partie.getAdversaire(joueur);
+        ActionJeu meilleure = null;
+        int meilleurScore = Integer.MIN_VALUE;
+        for (Borne source : ruse.getBornesCibles(partie, joueur)) {
+            for (Carte cible : source.getCartes(adversaire)) {
+                if (!(cible instanceof CarteClan)) {
+                    continue;
+                }
+                for (Borne destination : partie.getBornesAccessibles(joueur)) {
+                    int score = evaluerPose(partie, joueur, cible, destination)
+                            + bonusBorne(partie, joueur, source);
+                    if (score > meilleurScore) {
+                        meilleurScore = score;
+                        meilleure = ActionJeu.jouer(
+                                TypeAction.JOUER_TACTIQUE, ruse, source)
+                                .avecCible(cible, destination);
+                    }
+                }
+            }
+        }
+        return meilleure;
+    }
+    
+    private ActionJeu essayerStratege(Partie partie,
+            Joueur joueur, CarteRuse ruse) {
+        Joueur adversaire = partie.getAdversaire(joueur);
+        ActionJeu meilleure = null;
+        int meilleurScore = Integer.MIN_VALUE;
+        for (Borne source : ruse.getBornesCibles(partie, joueur)) {
+            if (source.estComplete(joueur)
+                    && (!source.estComplete(adversaire)
+                    || source.peutRevendiquer(joueur, null))) {
+                continue;
+            }
+            for (Carte cible : source.getCartes(joueur)) {
+                for (Borne destination : partie.getBornesAccessibles(joueur)) {
+                    if (source == destination
+                            || destination.getCartes(joueur).size()
+                            != destination.getCapaciteParCote() - 1) {
+                        continue;
+                    }
+                    int score = evaluerPose(
+                            partie, joueur, cible, destination);
+                    if (score > 0 && score > meilleurScore) {
+                        meilleurScore = score;
+                        meilleure = ActionJeu.jouer(
+                                TypeAction.JOUER_TACTIQUE, ruse, source)
+                                .avecCible(cible, destination);
+                    }
+                }
+            }
+        }
+        return meilleure;
+    }
+    
+    private ActionJeu essayerModeCombat(Partie partie,
+            Joueur joueur, CarteModeCombat carte) {
+        Joueur adversaire = partie.getAdversaire(joueur);
+        EvaluateurCombinaison evaluateur =
+                new EvaluateurCombinaison();
+        for (Borne borne : carte.getBornesCibles(partie, joueur)) {
+            if (!borne.estComplete(adversaire)) {
+                continue;
+            }
+            if (carte.getType() == ModeCombat.COMBAT_DE_BOUE
+                    && !borne.estComplete(joueur)) {
+                return ActionJeu.jouer(
+                        TypeAction.JOUER_TACTIQUE, carte, borne);
+            }
+            if (carte.getType() == ModeCombat.COLIN_MAILLARD
+                    && borne.estComplete(joueur)
+                    && !borne.peutRevendiquer(joueur, null)) {
+                Set<ModeCombat> modes = borne.getModesCombat();
+                modes.add(ModeCombat.COLIN_MAILLARD);
+                Combinaison mienne = evaluateur.evaluer(
+                        borne.getCartes(joueur), modes);
+                Combinaison adverse = evaluateur.evaluer(
+                        borne.getCartes(adversaire), modes);
+                if (evaluateur.comparer(mienne, adverse) > 0) {
+                    return ActionJeu.jouer(
+                            TypeAction.JOUER_TACTIQUE, carte, borne);
+                }
+            }
+        }
+        return null;
+    }
+    
+    private ActionJeu essayerRempart(Partie partie,
+            Joueur joueur, CarteRempart carte) {
+        Borne cible = null;
+        int maxCartes = 0;
+        for (Borne borne : carte.getBornesCibles(partie, joueur)) {
+            int nombre = borne.getCartes(joueur).size();
+            if (nombre > maxCartes) {
+                maxCartes = nombre;
+                cible = borne;
+            }
+        }
+        return cible == null ? null
+                : ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, carte, cible);
+    }
+    
+    private ActionJeu essayerAutresTactiques(
+            Partie partie, Joueur joueur) {
+        for (Carte carte : joueur.getMain()) {
+            if (!partie.peutJouer(joueur, carte)) {
+                continue;
+            }
+            ActionJeu action = null;
+            if (carte instanceof CarteRuse) {
+                CarteRuse ruse = (CarteRuse) carte;
+                if (ruse.getType() == TypeRuse.TRAITRE) {
+                    action = essayerTraitre(partie, joueur, ruse);
+                } else if (ruse.getType() == TypeRuse.STRATEGE) {
+                    action = essayerStratege(partie, joueur, ruse);
+                }
+            } else if (carte instanceof CarteModeCombat) {
+                action = essayerModeCombat(
+                        partie, joueur, (CarteModeCombat) carte);
+            } else if (carte instanceof CarteRempart) {
+                action = essayerRempart(
+                        partie, joueur, (CarteRempart) carte);
+            }
+            if (action != null) {
+                return action;
+            }
+        }
+        return null;
     }
 }

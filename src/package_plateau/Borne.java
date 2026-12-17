@@ -8,12 +8,14 @@ import java.util.List;
 import java.util.Set;
 
 import package_carte.Carte;
-import package_carte.CarteClan;
+import package_carte.CarteEvaluable;
 import package_carte.CarteModeCombat;
 import package_carte.TroupeElite;
+import package_carte.TypeTroupeElite;
 import package_combinaison.Combinaison;
 import package_combinaison.EvaluateurCombinaison;
 import package_joueur.Joueur;
+import package_joueur.JoueurVirtuel;
 
 /**
  * Tuile Borne : elle reçoit les cartes de chaque joueur, de son côté de la
@@ -29,15 +31,14 @@ public class Borne implements Serializable {
     private final int numero;
     private final List<Carte> cartesJ1;
     private final List<Carte> cartesJ2;
-    private final List<CarteModeCombat> cartesModeCombat;
-    private int capaciteParCote;
     private Joueur proprietaire;
+    private int capaciteParCote;
+    private final List<CarteModeCombat> cartesModeCombat;
 
     private Joueur joueur1;
     private Joueur joueur2;
     private Joueur premierJoueurComplet;
-    private boolean protegeJ1;
-    private boolean protegeJ2;
+    private Joueur coteProtege;
 
     /**
      * Crée une borne vide.
@@ -53,6 +54,9 @@ public class Borne implements Serializable {
         cartesJ1 = new ArrayList<>();
         cartesJ2 = new ArrayList<>();
         cartesModeCombat = new ArrayList<>();
+        proprietaire = null;
+        premierJoueurComplet = null;
+        coteProtege = null;
         capaciteParCote = CAPACITE_NORMALE;
     }
 
@@ -68,7 +72,7 @@ public class Borne implements Serializable {
         if (j1 == null || j2 == null || j1 == j2) {
             throw new IllegalArgumentException("Joueurs invalides");
         }
-        if (joueur1 != null) {
+        if (joueur1 != null || joueur2 != null) {
             throw new IllegalStateException("Joueurs déjà initialisés");
         }
         joueur1 = j1;
@@ -85,14 +89,6 @@ public class Borne implements Serializable {
         throw new IllegalArgumentException("Joueur inconnu");
     }
 
-    private Joueur getAdversaire(Joueur j) {
-        return (j == joueur1) ? joueur2 : joueur1;
-    }
-
-    private boolean estJoueur(Joueur j) {
-        return j != null && (j == joueur1 || j == joueur2);
-    }
-
     /**
      * Retourne les cartes posées par un joueur, sans autoriser leur
      * modification.
@@ -105,6 +101,22 @@ public class Borne implements Serializable {
     }
 
     /**
+     * Retourne l'adversaire d'un joueur.
+     *
+     * @param j le joueur
+     * @return l'autre joueur
+     */
+    public Joueur getAdversaire(Joueur j) {
+        if (j != null && j == joueur1) {
+            return joueur2;
+        }
+        if (j != null && j == joueur2) {
+            return joueur1;
+        }
+        throw new IllegalArgumentException("Joueur inconnu");
+    }
+
+    /**
      * Indique si un joueur peut encore poser une carte sur la borne.
      *
      * @param j le joueur
@@ -112,8 +124,13 @@ public class Borne implements Serializable {
      *         joueur n'est pas complet
      */
     public boolean peutRecevoir(Joueur j) {
-        return proprietaire == null && estJoueur(j)
-                && getCartesInternes(j).size() < capaciteParCote;
+        if (proprietaire != null || j == null) {
+            return false;
+        }
+        if (j != joueur1 && j != joueur2) {
+            return false;
+        }
+        return getCartesInternes(j).size() < capaciteParCote;
     }
 
     /**
@@ -127,17 +144,16 @@ public class Borne implements Serializable {
     }
 
     /**
-     * Pose une carte Clan ou une troupe d'élite du côté d'un joueur.
+     * Pose une carte du côté d'un joueur.
      *
      * @param c la carte à poser
      * @param j le joueur qui la pose
-     * @throws IllegalArgumentException si la carte ne se pose pas devant une
-     *         borne ou si elle est déjà posée
+     * @throws IllegalArgumentException si la carte n'est pas évaluable ou déjà posée
      * @throws IllegalStateException si la pose est impossible
      */
     public void poser(Carte c, Joueur j) {
-        if (!(c instanceof CarteClan) && !(c instanceof TroupeElite)) {
-            throw new IllegalArgumentException("Cette carte ne se pose pas devant une borne");
+        if (!(c instanceof CarteEvaluable)) {
+            throw new IllegalArgumentException("Carte non évaluable");
         }
         if (!peutRecevoir(j)) {
             throw new IllegalStateException("Pose impossible");
@@ -150,40 +166,37 @@ public class Borne implements Serializable {
     }
 
     /**
-     * Retire une carte du côté d'un joueur (effet d'une carte Tactique).
-     *
-     * @param c la carte à retirer
-     * @param j le joueur dont la carte est retirée
-     * @return {@code true} si la carte a été retirée
-     */
-    public boolean retirer(Carte c, Joueur j) {
-        if (proprietaire != null || !estJoueur(j)) {
-            return false;
-        }
-        boolean retiree = getCartesInternes(j).remove(c);
-        actualiserPremierJoueurComplet();
-        return retiree;
-    }
-
-    /**
      * Indique si un mode de combat est actif sur la borne.
      *
      * @param mode le mode recherché
      * @return {@code true} si une carte de ce mode est posée sur la borne
      */
     public boolean possedeModeCombat(ModeCombat mode) {
-        return getModesCombat().contains(mode);
+        for (CarteModeCombat c : cartesModeCombat) {
+            if (c.getType() == mode) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * Pose une carte mode de combat sur la borne.
      *
      * @param c la carte mode de combat
-     * @return {@code true} si la carte a été posée, {@code false} si la borne
-     *         est revendiquée ou possède déjà ce mode
+     * @return {@code true} si la carte a été posée
      */
     public boolean poserModeCombat(CarteModeCombat c) {
-        if (c == null || proprietaire != null || possedeModeCombat(c.getType())) {
+        if (c == null || proprietaire != null) {
+            return false;
+        }
+        if (joueur1 == null || joueur2 == null) {
+            return false;
+        }
+        if (c.getType() == null || c.getType() == ModeCombat.NORMAL) {
+            return false;
+        }
+        if (possedeModeCombat(c.getType())) {
             return false;
         }
         cartesModeCombat.add(c);
@@ -196,22 +209,29 @@ public class Borne implements Serializable {
 
     /**
      * Protège les cartes d'un joueur sur cette borne contre la Banshee et le
-     * Traître (extension Rempart). Chaque joueur peut protéger son propre
-     * côté.
+     * Traître (extension Rempart).
      *
      * @param j le joueur protégé
      * @return {@code true} si la protection a été posée
      */
     public boolean proteger(Joueur j) {
-        if (proprietaire != null || !estJoueur(j) || estProtegee(j)) {
+        if (proprietaire != null || j == null || coteProtege != null) {
             return false;
         }
-        if (j == joueur1) {
-            protegeJ1 = true;
-        } else {
-            protegeJ2 = true;
+        if (j != joueur1 && j != joueur2) {
+            return false;
         }
+        coteProtege = j;
         return true;
+    }
+
+    /**
+     * Retourne le joueur dont les cartes sont protégées par un Rempart.
+     *
+     * @return le joueur protégé, ou {@code null} s'il n'y a pas de Rempart
+     */
+    public Joueur getCoteProtege() {
+        return coteProtege;
     }
 
     /**
@@ -221,12 +241,33 @@ public class Borne implements Serializable {
      * @return {@code true} si le côté du joueur est protégé par un Rempart
      */
     public boolean estProtegee(Joueur j) {
-        return (j != null && j == joueur1 && protegeJ1)
-                || (j != null && j == joueur2 && protegeJ2);
+        return j != null && j == coteProtege;
+    }
+
+    /**
+     * Retire une carte du côté d'un joueur (effet d'une carte Tactique).
+     *
+     * @param c la carte à retirer
+     * @param j le joueur dont la carte est retirée
+     * @return {@code true} si la carte a été retirée
+     */
+    public boolean retirer(Carte c, Joueur j) {
+        if (proprietaire != null || c == null || j == null) {
+            return false;
+        }
+        if (j != joueur1 && j != joueur2) {
+            return false;
+        }
+        boolean retiree = getCartesInternes(j).remove(c);
+        if (retiree) {
+            actualiserPremierJoueurComplet();
+        }
+        return retiree;
     }
 
     private void actualiserPremierJoueurComplet() {
-        if (premierJoueurComplet != null && !estComplete(premierJoueurComplet)) {
+        if (premierJoueurComplet != null
+                && !estComplete(premierJoueurComplet)) {
             premierJoueurComplet = null;
         }
         if (premierJoueurComplet == null) {
@@ -253,7 +294,13 @@ public class Borne implements Serializable {
      * @return {@code true} si le joueur peut revendiquer la borne
      */
     public boolean peutRevendiquer(Joueur j, List<Carte> cartesDisponibles) {
-        if (proprietaire != null || !estJoueur(j) || !estComplete(j)) {
+        if (proprietaire != null || j == null) {
+            return false;
+        }
+        if (j != joueur1 && j != joueur2) {
+            return false;
+        }
+        if (!estComplete(j)) {
             return false;
         }
         Set<ModeCombat> modesCombat = getModesCombat();
@@ -261,7 +308,7 @@ public class Borne implements Serializable {
         EvaluateurCombinaison evaluateur = new EvaluateurCombinaison();
         Combinaison combinaisonJoueur = evaluateur.evaluer(getCartes(j), modesCombat);
 
-        // Revendication classique : les deux côtés sont complets.
+        // Cas 1 : revendication classique
         if (estComplete(adversaire)) {
             Combinaison combinaisonAdversaire = evaluateur.evaluer(
                     getCartes(adversaire), modesCombat);
@@ -269,9 +316,20 @@ public class Borne implements Serializable {
             return resultat > 0 || (resultat == 0 && premierJoueurComplet == j);
         }
 
-        // Revendication anticipée : l'adversaire ne doit pas pouvoir gagner.
-        return cartesDisponibles != null && !evaluateur.peutBattre(
-                combinaisonJoueur, getCartes(adversaire), cartesDisponibles, modesCombat);
+        // Cas 2 : revendication anticipée
+        if (cartesDisponibles == null) {
+            return false;
+        }
+        List<Carte> cartesPossibles = new ArrayList<>(cartesDisponibles);
+        // Enlève la carte Joker des cartes disponibles si une carte Joker a déjà  été jouée
+        if (adversaire.aDejaJoueJoker()) {
+            cartesPossibles.removeIf(c ->
+                    c instanceof TroupeElite
+                    && ((TroupeElite) c).getType() == TypeTroupeElite.JOKER);
+        }
+        boolean adversairePeutGagner = evaluateur.peutBattre(
+                combinaisonJoueur, getCartes(adversaire), cartesPossibles, modesCombat);
+        return !adversairePeutGagner;
     }
 
     /**
@@ -287,6 +345,17 @@ public class Borne implements Serializable {
         if (!peutRevendiquer(j, cartesDisponibles)) {
             return false;
         }
+        if (j instanceof JoueurVirtuel) {
+            EvaluateurCombinaison evaluateur = new EvaluateurCombinaison();
+            evaluateur.evaluer(getCartes(j), getModesCombat(), true);
+        } else {
+            for (Carte carte : getCartes(j)) {
+                if (carte instanceof TroupeElite
+                        && !((TroupeElite) carte).estConfiguree()) {
+                    return false;
+                }
+            }
+        }
         proprietaire = j;
         return true;
     }
@@ -301,21 +370,30 @@ public class Borne implements Serializable {
     }
 
     /**
+     * Retourne les cartes du premier joueur.
+     *
+     * @return les cartes du côté du joueur 1
+     */
+    public List<Carte> getCartesJ1() {
+        return Collections.unmodifiableList(cartesJ1);
+    }
+
+    /**
+     * Retourne les cartes du second joueur.
+     *
+     * @return les cartes du côté du joueur 2
+     */
+    public List<Carte> getCartesJ2() {
+        return Collections.unmodifiableList(cartesJ2);
+    }
+
+    /**
      * Retourne le joueur qui a revendiqué la borne.
      *
      * @return le propriétaire, ou {@code null} si la borne est libre
      */
     public Joueur getProprietaire() {
         return proprietaire;
-    }
-
-    /**
-     * Indique si la borne a été revendiquée.
-     *
-     * @return {@code true} si la borne a un propriétaire
-     */
-    public boolean estRevendiquee() {
-        return proprietaire != null;
     }
 
     /**
@@ -330,14 +408,35 @@ public class Borne implements Serializable {
     /**
      * Retourne les modes de combat actifs sur la borne.
      *
-     * @return les modes actifs (ensemble vide en règles normales)
+     * @return les modes actifs, ou {@link ModeCombat#NORMAL} s'il n'y en a aucun
      */
     public Set<ModeCombat> getModesCombat() {
         Set<ModeCombat> modes = new HashSet<>();
         for (CarteModeCombat c : cartesModeCombat) {
             modes.add(c.getType());
         }
+        if (modes.isEmpty()) {
+            modes.add(ModeCombat.NORMAL);
+        }
         return modes;
+    }
+
+    /**
+     * Retourne le premier joueur à avoir complété sa combinaison.
+     *
+     * @return ce joueur, ou {@code null} si personne n'a complété la borne
+     */
+    public Joueur getPremierJoueurComplet() {
+        return premierJoueurComplet;
+    }
+
+    /**
+     * Indique si la borne a été revendiquée.
+     *
+     * @return {@code true} si la borne a un propriétaire
+     */
+    public boolean estRevendiquee() {
+        return proprietaire != null;
     }
 
     /**
@@ -347,15 +446,5 @@ public class Borne implements Serializable {
      */
     public List<CarteModeCombat> getCartesModeCombat() {
         return Collections.unmodifiableList(cartesModeCombat);
-    }
-
-    /**
-     * Retourne le premier joueur à avoir complété sa combinaison, qui gagne
-     * en cas d'égalité parfaite.
-     *
-     * @return ce joueur, ou {@code null} si personne n'a complété la borne
-     */
-    public Joueur getPremierJoueurComplet() {
-        return premierJoueurComplet;
     }
 }

@@ -21,7 +21,7 @@ public abstract class Joueur implements Serializable {
     private final String nom;
     private final List<Carte> main;
     private int nbTactiquesJouees;
-    private boolean jokerPose;
+    private boolean jokerDejaJoue;
 
     /**
      * Crée un joueur avec une main vide.
@@ -36,6 +36,7 @@ public abstract class Joueur implements Serializable {
         this.nom = nom.trim();
         this.main = new ArrayList<Carte>();
         this.nbTactiquesJouees = 0;
+        this.jokerDejaJoue = false;
     }
 
     /**
@@ -63,24 +64,6 @@ public abstract class Joueur implements Serializable {
      */
     public int getNbTactiquesJouees() {
         return nbTactiquesJouees;
-    }
-
-    /**
-     * Indique si le joueur a déjà posé un Joker pendant la manche. Le livret
-     * l'oblige alors à garder le second Joker en main jusqu'à la fin, même si
-     * le premier a quitté le plateau (Banshee, Stratège).
-     *
-     * @return {@code true} si le joueur a déjà posé un Joker
-     */
-    public boolean aPoseJoker() {
-        return jokerPose;
-    }
-
-    /**
-     * Note que le joueur a posé son Joker.
-     */
-    public void marquerJokerPose() {
-        jokerPose = true;
     }
 
     /**
@@ -114,17 +97,33 @@ public abstract class Joueur implements Serializable {
     }
 
     /**
-     * Vide la main et remet à zéro le compteur de cartes Tactique et le Joker
-     * posé, pour préparer une nouvelle manche.
+     * Vide la main et remet le compteur de cartes Tactique à zéro, pour
+     * préparer une nouvelle manche.
      */
     public void reinitialiser() {
         main.clear();
         nbTactiquesJouees = 0;
-        jokerPose = false;
+        jokerDejaJoue = false;
     }
 
     @Override
     public String toString() {
         return nom;
+    }
+    
+    /**
+     * Indique si le joueur a déjà joué un Joker durant la manche.
+     *
+     * @return true si un Joker a déjà été joué
+     */
+    public boolean aDejaJoueJoker() {
+        return jokerDejaJoue;
+    }
+    
+    /**
+     * Mémorise que le joueur a joué un Joker.
+     */
+    public void enregistrerJokerJoue() {
+        jokerDejaJoue = true;
     }
 }

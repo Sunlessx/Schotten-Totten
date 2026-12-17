@@ -6,6 +6,9 @@ import java.util.Random;
 
 import package_carte.Carte;
 import package_carte.CarteClan;
+import package_carte.CarteRuse;
+import package_carte.TypeRuse;
+import package_carte.TypeTroupeElite;
 import package_carte.TroupeElite;
 import package_carte.TypePioche;
 import package_combinaison.Combinaison;
@@ -56,7 +59,11 @@ public abstract class StrategieBase implements Strategie {
 
     @Override
     public ActionJeu choisirAction(Partie partie, Joueur joueur) {
-        Carte meilleureCarte = null;
+    	ActionJeu ruse = essayerRusePioche(partie, joueur);
+        if (ruse != null) {
+            return ruse;
+        }
+    	Carte meilleureCarte = null;
         Borne meilleureBorne = null;
         int meilleurScore = Integer.MIN_VALUE;
         int nbEgalites = 0;
@@ -215,5 +222,76 @@ public abstract class StrategieBase implements Strategie {
             return somme / valeurs.length;
         }
         return 0;
+    }
+    
+    private ActionJeu essayerRusePioche(Partie partie, Joueur joueur) {
+        for (Carte carte : joueur.getMain()) {
+            if (!(carte instanceof CarteRuse)
+                    || !partie.peutJouer(joueur, carte)) {
+                continue;
+            }
+            CarteRuse ruse = (CarteRuse) carte;
+            if (ruse.getType() == TypeRuse.RAVITAILLEMENT) {
+                return ActionJeu.jouer(
+                        TypeAction.JOUER_TACTIQUE, ruse, null);
+            }
+            if (ruse.getType() == TypeRuse.CHASSEUR_DE_TETE) {
+                int clan = partie.getPiocheClan().getNombreCartes();
+                int tactique = partie.getPiocheTactique().getNombreCartes();
+                List<TypePioche> sources = new ArrayList<>();
+                for (int i = 0; i < Partie.NB_PIOCHES_CHASSEUR; i++) {
+                    if (clan > 0) {
+                        sources.add(TypePioche.CLAN);
+                        clan--;
+                    } else if (tactique > 0) {
+                        sources.add(TypePioche.TACTIQUE);
+                        tactique--;
+                    }
+                }
+                if (sources.size() == Partie.NB_PIOCHES_CHASSEUR) {
+                    return ActionJeu.jouer(
+                            TypeAction.JOUER_TACTIQUE, ruse, null)
+                            .avecSourcesPioche(sources);
+                }
+            }
+        }
+        return null;
+    }
+    
+    protected boolean estCarteSupportee(Carte carte) {
+        if (carte instanceof CarteClan
+                || carte instanceof TroupeElite) {
+            return true;
+        }
+        if (carte instanceof CarteRuse) {
+            TypeRuse type = ((CarteRuse) carte).getType();
+            return type == TypeRuse.CHASSEUR_DE_TETE
+                    || type == TypeRuse.RAVITAILLEMENT;
+        }
+        return false;
+    }
+    
+    @Override
+    public Carte choisirCarteARemettre(Joueur joueur) {
+        Carte moinsUtile = null;
+        int minimum = Integer.MAX_VALUE;
+        for (Carte carte : joueur.getMain()) {
+            int score;
+            if (!estCarteSupportee(carte)
+                    || (carte instanceof TroupeElite
+                    && ((TroupeElite) carte).getType() == TypeTroupeElite.JOKER
+                    && joueur.aDejaJoueJoker())) {
+                score = 0;
+            } else if (carte instanceof CarteClan) {
+                score = valeurEstimee(carte);
+            } else {
+                score = 10;
+            }
+            if (score < minimum) {
+                minimum = score;
+                moinsUtile = carte;
+            }
+        }
+        return moinsUtile;
     }
 }

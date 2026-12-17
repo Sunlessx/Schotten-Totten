@@ -84,7 +84,7 @@ public class VueConsole {
         }
         afficher(SEPARATEUR);
         afficher(" Légende : [CM] Colin-Maillard, [Boue] Combat de boue (4 cartes), "
-                + "[R] cartes protégées par un Rempart");
+                + "[Rempart:x] cartes de x protégées");
         afficher(" Au tour de : " + partie.getJoueurCourant().getNom());
     }
 
@@ -98,9 +98,6 @@ public class VueConsole {
 
     private String decrireCartes(Borne b, Joueur j) {
         StringBuilder sb = new StringBuilder();
-        if (b.estProtegee(j)) {
-            sb.append("[R] ");
-        }
         List<Carte> cartes = b.getCartes(j);
         for (int i = 0; i < b.getCapaciteParCote(); i++) {
             if (i > 0) {
@@ -120,6 +117,9 @@ public class VueConsole {
         }
         for (CarteModeCombat c : b.getCartesModeCombat()) {
             sb.append(c.getType() == ModeCombat.COLIN_MAILLARD ? " [CM]" : " [Boue]");
+        }
+        if (b.getCoteProtege() != null) {
+            sb.append(" [Rempart:").append(b.getCoteProtege().getNom()).append("]");
         }
         return sb.toString();
     }

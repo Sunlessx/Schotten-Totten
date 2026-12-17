@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.List;
 
 import package_carte.TypePioche;
+import package_carte.Carte;
 import package_jeu.Partie;
 import package_plateau.Borne;
 
@@ -42,4 +43,13 @@ public interface Strategie extends Serializable {
      * @return les bornes à revendiquer (éventuellement aucune)
      */
     List<Borne> choisirRevendications(Partie partie, Joueur joueur);
+    
+    /**
+     * Choisit la carte à remettre sous sa pioche après avoir joué
+     * le Chasseur de tête, selon la stratégie utilisée.
+     *
+     * @param joueur le joueur virtuel concerné
+     * @return la carte choisie, ou {@code null} si la main est vide
+     */
+    Carte choisirCarteARemettre(Joueur joueur);
 }

@@ -36,6 +36,18 @@ public final class GestionnaireJeu {
     }
 
     /**
+     * Crée une partie d'une manche sans extensions et la rend courante.
+     *
+     * @param j1 le premier joueur
+     * @param j2 le second joueur
+     * @param mode le mode de jeu
+     * @return la partie créée, déjà initialisée
+     */
+    public Partie creerPartie(Joueur j1, Joueur j2, ModePartie mode) {
+        return creerPartie(j1, j2, mode, false, 1);
+    }
+
+    /**
      * Crée une partie et la rend courante.
      *
      * @param j1 le premier joueur
