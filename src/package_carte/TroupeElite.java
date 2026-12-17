@@ -57,6 +57,17 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
     }
 
     /**
+     * Indique si une carte est un Joker.
+     *
+     * @param c la carte testée
+     * @return {@code true} si la carte est une troupe d'élite de type Joker
+     */
+    public static boolean estJoker(Carte c) {
+        return c instanceof TroupeElite
+                && ((TroupeElite) c).getType() == TypeTroupeElite.JOKER;
+    }
+
+    /**
      * Retourne le type de la troupe.
      *
      * @return le type de la troupe
@@ -101,15 +112,6 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
         }
         valeurChoisie = valeur;
     }
-    /**
-     * Permet d'annuler la configuration si 
-     * le joueur effectue un mauvais choix 
-     * et que sa revendication est refusée
-     */
-    public void reinitialiserChoix() {
-        couleurChoisie = null;
-        valeurChoisie = (type == TypeTroupeElite.ESPION) ? 7 : 0;
-    }
 
     /**
      * Retourne les valeurs que peut prendre cette troupe.
@@ -137,7 +139,7 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
      * @param valeur la valeur testée
      * @return {@code true} si la valeur est autorisée
      */
-    public boolean valeurAutorisee(int valeur) {
+    private boolean valeurAutorisee(int valeur) {
         for (int possible : getValeursPossibles()) {
             if (possible == valeur) {
                 return true;
@@ -160,7 +162,7 @@ public class TroupeElite extends CarteTactique implements CarteEvaluable {
         switch (type) {
             case JOKER:
                 return "Carte Clan de couleur et de valeur (1 à 9) au choix. "
-                        + "Un seul Joker par joueur.";
+                        + "Un seul Joker par joueur : le second reste en main.";
             case ESPION:
                 return "Carte Clan de valeur 7 et de couleur au choix.";
             case PORTE_BOUCLIER:

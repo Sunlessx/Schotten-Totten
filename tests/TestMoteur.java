@@ -393,7 +393,7 @@ public class TestMoteur {
         ja.recevoirCarte(joker2);
         j.jouerAction(ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, joker1, j.getPlateau().getBorne(1)));
         check(j.getBornesCibles(ja, joker2).isEmpty(), "2eme joker : aucune borne");
-        check(ja.aPoseJoker(), "1 joker pose");
+        check(ja.aDejaJoueJoker(), "1 joker pose");
 
         // Colin-Maillard et Combat de boue
         Partie m = nouvellePartie(ModePartie.TACTIQUE, true, 1);
@@ -524,17 +524,15 @@ public class TestMoteur {
         Partie rv = nouvellePartie(ModePartie.TACTIQUE, true, 1);
         Joueur va = rv.getJoueurCourant();
         CarteRuse ravitaillement = new CarteRuse(313, TypeRuse.RAVITAILLEMENT);
+        va.retirerCarte(va.getMain().get(0));
         va.recevoirCarte(ravitaillement);
         int avant = rv.getPiocheClan().getNombreCartes();
         rv.jouerAction(ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, ravitaillement, null));
-        check(va.getMain().size() == 7 + 2 && rv.getNbRemisesEnAttente() == 2,
-                "ravitaillement : +2 cartes, 2 cartes en trop a remettre");
+        check(va.getMain().size() == 8 && rv.getNbRemisesEnAttente() == 0,
+                "ravitaillement : +2 cartes, main de 8 autorisee par la carte");
         check(rv.getPiocheClan().getNombreCartes() == avant - 2, "pioche clan -2");
-        exige("piocher avant de remettre les cartes en trop", () -> rv.piocher(TypePioche.CLAN));
-        rv.remettreSousPioche(va.getMain().get(0));
-        rv.remettreSousPioche(va.getMain().get(0));
-        check(va.getMain().size() == 7, "ravitaillement : main ramenee a 7");
         check(rv.getTypesPiochePossibles().isEmpty(), "main pleine : pas de pioche supplementaire");
+        exige("piocher avec une main de 8", () -> rv.piocher(TypePioche.CLAN));
         rv.changerJoueur();
 
         // Pioche tactique : le joueur choisit
@@ -579,6 +577,9 @@ public class TestMoteur {
     static void jouerTourVirtuel(Partie p) throws Exception {
         JoueurVirtuel v = (JoueurVirtuel) p.getJoueurCourant();
         p.jouerAction(v.choisirAction(p));
+        while (p.getNbRemisesEnAttente() > 0) {
+            p.remettreSousPioche(v.choisirCarteARemettre());
+        }
         for (Borne b : v.choisirRevendications(p)) {
             p.revendiquerBorne(b);
             if (p.isMancheTerminee()) return;

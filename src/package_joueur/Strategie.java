@@ -43,7 +43,7 @@ public interface Strategie extends Serializable {
      * @return les bornes à revendiquer (éventuellement aucune)
      */
     List<Borne> choisirRevendications(Partie partie, Joueur joueur);
-    
+
     /**
      * Choisit la carte à remettre sous sa pioche après avoir joué
      * le Chasseur de tête, selon la stratégie utilisée.

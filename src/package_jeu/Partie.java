@@ -74,22 +74,9 @@ public class Partie implements Serializable {
     private boolean mancheTerminee;
 
     private boolean carteJouee;
-    private boolean tourPasse;
     private boolean aPioche;
     private int passesConsecutifs;
     private int remisesEnAttente;
-
-    /**
-     * Crée une partie d'une seule manche, sans extensions.
-     *
-     * @param joueur1 le premier joueur
-     * @param joueur2 le second joueur
-     * @param mode le mode de jeu
-     * @throws IllegalArgumentException si les joueurs sont nuls ou identiques
-     */
-    public Partie(Joueur joueur1, Joueur joueur2, ModePartie mode) {
-        this(joueur1, joueur2, mode, false, 1);
-    }
 
     /**
      * Crée une partie. Elle doit ensuite être démarrée avec
@@ -158,7 +145,6 @@ public class Partie implements Serializable {
         gagnantManche = null;
         mancheTerminee = false;
         carteJouee = false;
-        tourPasse = false;
         aPioche = false;
         passesConsecutifs = 0;
         remisesEnAttente = 0;
@@ -263,24 +249,6 @@ public class Partie implements Serializable {
      */
     public EtatPartie getEtat() {
         return etat;
-    }
-
-    /**
-     * Retourne le mode de jeu.
-     *
-     * @return le mode de jeu
-     */
-    public ModePartie getMode() {
-        return mode;
-    }
-
-    /**
-     * Indique si les cartes d'extension sont utilisées.
-     *
-     * @return {@code true} si les extensions sont activées
-     */
-    public boolean isExtensions() {
-        return extensions;
     }
 
     /**
@@ -502,8 +470,8 @@ public class Partie implements Serializable {
             throw new CoupInvalideException("Vous devez d'abord remettre "
                     + remisesEnAttente + " carte(s) sous les pioches.");
         }
-        if (carteJouee || tourPasse) {
-            throw new CoupInvalideException("Vous avez déjà joué ou passé ce tour-ci.");
+        if (carteJouee) {
+            throw new CoupInvalideException("Vous avez déjà joué ce tour-ci.");
         }
     }
 
@@ -588,7 +556,10 @@ public class Partie implements Serializable {
     }
 
     /**
-     * Le joueur courant passe son tour sans jouer de carte.
+     * Le joueur courant passe son tour sans jouer de carte. Il peut ensuite
+     * revendiquer des bornes comme après avoir joué : sinon, un joueur dont
+     * tous les côtés sont complets ne pourrait plus jamais prendre une borne
+     * qu'il a gagnée.
      *
      * @throws CoupInvalideException si une carte Clan est jouable
      */
@@ -599,7 +570,7 @@ public class Partie implements Serializable {
                     "Vous devez jouer une carte : une carte Clan est jouable.");
         }
         passesConsecutifs++;
-        tourPasse = true;
+        carteJouee = true;
     }
 
     /**
@@ -628,9 +599,6 @@ public class Partie implements Serializable {
      */
     public List<Borne> getBornesRevendicables(Joueur j) {
         List<Borne> bornes = new ArrayList<>();
-        if (tourPasse) {
-            return bornes;
-        }
         List<Carte> inconnues = getCartesInconnues();
         for (Borne b : plateau.getBornes()) {
             if (b.peutRevendiquer(j, inconnues)) {
@@ -738,7 +706,7 @@ public class Partie implements Serializable {
      */
     public List<TypePioche> getTypesPiochePossibles() {
         List<TypePioche> types = new ArrayList<>();
-        if (tourPasse || joueurCourant.getMain().size() >= getTailleMain()) {
+        if (joueurCourant.getMain().size() >= getTailleMain()) {
             return types;
         }
         if (!piocheClan.estVide()) {
@@ -796,7 +764,7 @@ public class Partie implements Serializable {
             throw new CoupInvalideException("Vous devez d'abord remettre "
                     + remisesEnAttente + " carte(s) sous les pioches.");
         }
-        if (!carteJouee && !tourPasse) {
+        if (!carteJouee) {
             throw new CoupInvalideException("Vous devez d'abord jouer une carte ou passer.");
         }
         if (!aPioche && !getTypesPiochePossibles().isEmpty()) {
@@ -808,7 +776,6 @@ public class Partie implements Serializable {
         }
         joueurCourant = getAdversaire(joueurCourant);
         carteJouee = false;
-        tourPasse = false;
         aPioche = false;
     }
 
@@ -856,10 +823,8 @@ public class Partie implements Serializable {
                     "Nombre de cartes insuffisant dans les pioches choisies.");
         }
         for (TypePioche type : sources) {
-            Pioche pioche = getPioche(type);
-            j.recevoirCarte(pioche.tirer());
+            j.recevoirCarte(getPioche(type).tirer());
         }
-
         remisesEnAttente = CARTES_A_REMETTRE;
     }
 

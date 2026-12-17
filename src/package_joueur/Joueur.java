@@ -110,7 +110,7 @@ public abstract class Joueur implements Serializable {
     public String toString() {
         return nom;
     }
-    
+
     /**
      * Indique si le joueur a déjà joué un Joker durant la manche.
      *
@@ -119,7 +119,7 @@ public abstract class Joueur implements Serializable {
     public boolean aDejaJoueJoker() {
         return jokerDejaJoue;
     }
-    
+
     /**
      * Mémorise que le joueur a joué un Joker.
      */

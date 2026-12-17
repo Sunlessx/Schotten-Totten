@@ -76,7 +76,7 @@ public class CarteRuse extends CarteTactique {
                         + "revendiquée et posez-la de votre côté.";
             case RAVITAILLEMENT:
                 return "Piochez immédiatement 2 cartes Clan. "
-                		+ "Cette carte autorise le dépassement de la limite "
+                        + "Cette carte autorise le dépassement de la limite "
                         + "habituelle de cartes en main.";
             default:
                 return "";
@@ -133,10 +133,10 @@ public class CarteRuse extends CarteTactique {
     @Override
     public boolean peutEtreJouee(Partie p, Joueur j) {
         switch (type) {
-	        case CHASSEUR_DE_TETE:
-	            return p.getPiocheClan().getNombreCartes()
-	                    + p.getPiocheTactique().getNombreCartes()
-	                    >= Partie.NB_PIOCHES_CHASSEUR;
+            case CHASSEUR_DE_TETE:
+                return p.getPiocheClan().getNombreCartes()
+                        + p.getPiocheTactique().getNombreCartes()
+                        >= Partie.NB_PIOCHES_CHASSEUR;
             case RAVITAILLEMENT:
                 return !p.getPiocheClan().estVide();
             default:

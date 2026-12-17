@@ -2,7 +2,7 @@
 
 Projet LO02 (UTT) : le jeu de cartes Schotten Totten en Java, jouable en ligne de commande.
 
-- deux joueurs, humains ou virtuels (deux stratégies : simple et défensive)
+- deux joueurs, humains ou virtuels (trois stratégies : simple, défensive et adaptative)
 - variante tactique et cartes d'extension (Mercenaire, Rempart, Ravitaillement)
 - partie en plusieurs manches
 - pause, sauvegarde et reprise d'une partie

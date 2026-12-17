@@ -107,12 +107,12 @@ public class StrategieDefensive extends StrategieBase {
         return ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, banshee, cible)
                 .avecCible(plusForte, null);
     }
-    
+
     @Override
     protected boolean estCarteSupportee(Carte carte) {
         return true;
     }
-    
+
     private ActionJeu essayerTraitre(Partie partie,
             Joueur joueur, CarteRuse ruse) {
         Joueur adversaire = partie.getAdversaire(joueur);
@@ -137,7 +137,7 @@ public class StrategieDefensive extends StrategieBase {
         }
         return meilleure;
     }
-    
+
     private ActionJeu essayerStratege(Partie partie,
             Joueur joueur, CarteRuse ruse) {
         Joueur adversaire = partie.getAdversaire(joueur);
@@ -169,7 +169,7 @@ public class StrategieDefensive extends StrategieBase {
         }
         return meilleure;
     }
-    
+
     private ActionJeu essayerModeCombat(Partie partie,
             Joueur joueur, CarteModeCombat carte) {
         Joueur adversaire = partie.getAdversaire(joueur);
@@ -201,7 +201,7 @@ public class StrategieDefensive extends StrategieBase {
         }
         return null;
     }
-    
+
     private ActionJeu essayerRempart(Partie partie,
             Joueur joueur, CarteRempart carte) {
         Borne cible = null;
@@ -216,7 +216,7 @@ public class StrategieDefensive extends StrategieBase {
         return cible == null ? null
                 : ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, carte, cible);
     }
-    
+
     private ActionJeu essayerAutresTactiques(
             Partie partie, Joueur joueur) {
         for (Carte carte : joueur.getMain()) {

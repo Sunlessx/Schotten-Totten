@@ -30,6 +30,11 @@ import package_plateau.*;
  * <li>Tests ciblés de quelques règles et mesure des pires cas.</li>
  * </ol>
  *
+ * Les règles propres à cette version sont suivies : Ravitaillement sans limite
+ * de main (8 cartes possibles), Chasseur de tête jouable seulement s'il reste
+ * 3 cartes à piocher, couleur et valeur des troupes d'élite choisies par le
+ * joueur humain au moment de revendiquer.
+ *
  * Usage : java TestApprofondi [nbParties] [graine]
  */
 public class TestApprofondi {
@@ -113,6 +118,13 @@ public class TestApprofondi {
         if (c instanceof CarteClan) {
             return new int[] {((CarteClan) c).getValeur()};
         }
+        if (((TroupeElite) c).estConfiguree()) {
+            return new int[] {((TroupeElite) c).getValeur()};
+        }
+        return valeursPossiblesRef(c);
+    }
+
+    static int[] valeursPossiblesRef(Carte c) {
         switch (((TroupeElite) c).getType()) {
             case JOKER:
                 return new int[] {1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -129,11 +141,59 @@ public class TestApprofondi {
         if (c instanceof CarteClan) {
             return new int[] {((CarteClan) c).getCouleur().ordinal()};
         }
+        if (((TroupeElite) c).estConfiguree()) {
+            return new int[] {((TroupeElite) c).getCouleur().ordinal()};
+        }
         int[] t = new int[Couleur.values().length];
         for (int i = 0; i < t.length; i++) {
             t[i] = i;
         }
         return t;
+    }
+
+    /**
+     * Fait comme le joueur humain de la console : choisit la couleur et la
+     * valeur des troupes d'élite non configurées, la meilleure ou au hasard.
+     * Retourne les troupes configurées.
+     */
+    static List<TroupeElite> configurerTroupes(List<Carte> cartes, boolean colin, boolean auHasard) {
+        int n = cartes.size();
+        int[] col = new int[n];
+        int[] val = new int[n];
+        int[][] meilleur = {null, null};
+        int[] rang = {-1};
+        chercherAffectation(cartes, 0, col, val, colin, rang, meilleur);
+        List<TroupeElite> configurees = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (cartes.get(i) instanceof TroupeElite && !((TroupeElite) cartes.get(i)).estConfiguree()) {
+                TroupeElite t = (TroupeElite) cartes.get(i);
+                int[] vs = valeursPossiblesRef(t);
+                t.choisirCouleur(Couleur.values()[auHasard ? rnd.nextInt(6) : meilleur[0][i]]);
+                t.choisirValeur(auHasard ? vs[rnd.nextInt(vs.length)] : meilleur[1][i]);
+                configurees.add(t);
+            }
+        }
+        return configurees;
+    }
+
+    static void chercherAffectation(List<Carte> cartes, int i, int[] col, int[] val, boolean colin,
+            int[] rang, int[][] meilleur) {
+        if (i == cartes.size()) {
+            int r = rangAffectation(col, val, colin);
+            if (r > rang[0]) {
+                rang[0] = r;
+                meilleur[0] = col.clone();
+                meilleur[1] = val.clone();
+            }
+            return;
+        }
+        for (int c : couleursRef(cartes.get(i))) {
+            for (int v : valeursRef(cartes.get(i))) {
+                col[i] = c;
+                val[i] = v;
+                chercherAffectation(cartes, i + 1, col, val, colin, rang, meilleur);
+            }
+        }
     }
 
     /** Rang = 100 * type (4 = suite couleur ... 0 = somme) + somme. */
@@ -371,6 +431,7 @@ public class TestApprofondi {
         Set<Integer> idsManche = new HashSet<>();
         Set<String> protections = new HashSet<>();
         Set<String> jokerPose = new HashSet<>();
+        Set<String> ravitaille = new HashSet<>();
         Map<Integer, String> premierComplet = new HashMap<>();
         Map<Integer, String> bornesFigees = new HashMap<>();
         int score1;
@@ -455,10 +516,18 @@ public class TestApprofondi {
         Carte cible = a.getCarteCible();
         Borne dest = a.getBorneDestination();
         switch (r.getType()) {
-            case CHASSEUR_DE_TETE:
+            case CHASSEUR_DE_TETE: {
                 List<TypePioche> src = a.getSourcesPioche();
-                return (!p.getPiocheClan().estVide() || !p.getPiocheTactique().estVide())
-                        && src.size() == 3 && !src.contains(null);
+                if (src.size() != 3 || src.contains(null)) {
+                    return false;
+                }
+                int pc = 0;
+                for (TypePioche t : src) {
+                    pc += t == TypePioche.CLAN ? 1 : 0;
+                }
+                return pc <= p.getPiocheClan().getNombreCartes()
+                        && 3 - pc <= p.getPiocheTactique().getNombreCartes();
+            }
             case RAVITAILLEMENT:
                 return !p.getPiocheClan().estVide();
             case STRATEGE:
@@ -512,6 +581,13 @@ public class TestApprofondi {
                     case CHASSEUR_DE_TETE:
                         if (b == null) {
                             cand.add(base.avecSourcesPioche(sourcesAleatoires(3, false)));
+                            for (int nbClan = 0; nbClan <= 3; nbClan++) {
+                                List<TypePioche> src = new ArrayList<>();
+                                for (int k = 0; k < 3; k++) {
+                                    src.add(k < nbClan ? TypePioche.CLAN : TypePioche.TACTIQUE);
+                                }
+                                cand.add(base.avecSourcesPioche(src));
+                            }
                         }
                         break;
                     case RAVITAILLEMENT:
@@ -816,6 +892,7 @@ public class TestApprofondi {
         }
         s.protections.clear();
         s.jokerPose.clear();
+        s.ravitaille.clear();
         s.premierComplet.clear();
         s.bornesFigees.clear();
         s.passesConsecutives = 0;
@@ -886,7 +963,7 @@ public class TestApprofondi {
         check(p.getPlateau().getBornes().size() == 9, "nouveau plateau");
         for (Borne b : p.getPlateau().getBornes()) {
             check(!b.estRevendiquee() && b.getCartes(j1).isEmpty() && b.getCartes(j2).isEmpty()
-                    && b.getModesCombat().isEmpty(), "plateau vide en debut de manche");
+                    && b.getCartesModeCombat().isEmpty(), "plateau vide en debut de manche");
         }
         debutManche(p, s);
         stat("manches enchainees");
@@ -976,7 +1053,6 @@ public class TestApprofondi {
         }
         Carte cible = a.getCarteCible();
         Borne dest = a.getBorneDestination();
-        int taille = p.getTailleMain();
         switch (((CarteRuse) c).getType()) {
             case CHASSEUR_DE_TETE: {
                 int pc = 0;
@@ -988,22 +1064,19 @@ public class TestApprofondi {
                         pt++;
                     }
                 }
-                int tirees = Math.min(pc, clanAvant) + Math.min(pt, tactAvant);
-                check(p.getPiocheClan().getNombreCartes() == clanAvant - Math.min(pc, clanAvant)
-                        && p.getPiocheTactique().getNombreCartes() == tactAvant - Math.min(pt, tactAvant),
+                check(p.getPiocheClan().getNombreCartes() == clanAvant - pc
+                        && p.getPiocheTactique().getNombreCartes() == tactAvant - pt,
                         "Chasseur : cartes tirees dans les pioches choisies");
-                int main = mainAvant - 1 + tirees;
-                check(j.getMain().size() == main, "Chasseur : main apres pioche");
-                check(p.getNbRemisesEnAttente() == Math.min(2, main), "Chasseur : 2 cartes a remettre");
+                check(j.getMain().size() == mainAvant - 1 + 3, "Chasseur : 3 cartes piochees");
+                check(p.getNbRemisesEnAttente() == 2, "Chasseur : 2 cartes a remettre");
                 break;
             }
             case RAVITAILLEMENT: {
                 int tirees = Math.min(2, clanAvant);
                 check(p.getPiocheClan().getNombreCartes() == clanAvant - tirees, "Ravitaillement : 2 cartes Clan");
-                int main = mainAvant - 1 + tirees;
-                check(j.getMain().size() == main, "Ravitaillement : main apres pioche");
-                check(p.getNbRemisesEnAttente() == Math.max(0, main - taille),
-                        "Ravitaillement : cartes en trop a remettre (limite de main)");
+                check(j.getMain().size() == mainAvant - 1 + tirees, "Ravitaillement : main apres pioche");
+                check(p.getNbRemisesEnAttente() == 0,
+                        "Ravitaillement : rien a remettre (la carte autorise a depasser la limite)");
                 break;
             }
             case STRATEGE:
@@ -1052,12 +1125,19 @@ public class TestApprofondi {
         }
     }
 
+    static JoueurVirtuel bot(String nom) {
+        int k = rnd.nextInt(3);
+        if (k == 2) {
+            stat("bots adaptatifs");
+            return new JoueurVirtuel(nom, new StrategieSimple(), true);
+        }
+        return new JoueurVirtuel(nom, k == 0 ? new StrategieSimple() : new StrategieDefensive());
+    }
+
     static Partie jouerPartieAleatoire(ModePartie mode, boolean ext, int manches, boolean bots)
             throws Exception {
-        Joueur a = bots ? new JoueurVirtuel("A", rnd.nextBoolean() ? new StrategieSimple() : new StrategieDefensive())
-                : new JoueurHumain("A");
-        Joueur b = bots ? new JoueurVirtuel("B", rnd.nextBoolean() ? new StrategieSimple() : new StrategieDefensive())
-                : new JoueurHumain("B");
+        Joueur a = bots ? bot("A") : new JoueurHumain("A");
+        Joueur b = bots ? bot("B") : new JoueurHumain("B");
         Partie p = GestionnaireJeu.getInstance().creerPartie(a, b, mode, ext, manches);
         Suivi s = new Suivi();
         s.mode = mode;
@@ -1124,6 +1204,10 @@ public class TestApprofondi {
             if (estJokerRef(action.getCarteCible())) {
                 stat("Jokers retires du plateau (Banshee, Stratege)");
             }
+            if (action.getCarte() instanceof CarteRuse
+                    && ((CarteRuse) action.getCarte()).getType() == TypeRuse.RAVITAILLEMENT) {
+                s.ravitaille.add(j.getNom());
+            }
             if (action.getCarte() instanceof CarteRempart) {
                 s.protections.add(action.getBorne().getNumero() + ":" + j.getNom());
             }
@@ -1142,6 +1226,11 @@ public class TestApprofondi {
                         () -> fp.remettreSousPioche(fp.getAdversaire(fp.getJoueurCourant()).getMain().isEmpty()
                                 ? null : fp.getAdversaire(fp.getJoueurCourant()).getMain().get(0)));
                 Carte r = hasard(j.getMain());
+                if (bots && j instanceof JoueurVirtuel) {
+                    r = ((JoueurVirtuel) j).choisirCarteARemettre();
+                    check(j.getMain().contains(r), "le bot remet une carte de sa main");
+                    stat("cartes remises par un bot");
+                }
                 int avant = j.getMain().size();
                 p.remettreSousPioche(r);
                 Pioche cible = r instanceof CarteTactique ? p.getPiocheTactique() : p.getPiocheClan();
@@ -1182,12 +1271,31 @@ public class TestApprofondi {
                         aRevendiquer.add(b2);
                     }
                 }
+                // Comme la console : bornes dont l'adversaire humain doit encore choisir ses troupes.
+                Joueur adv = p.getAdversaire(j);
+                if (j instanceof JoueurHumain && adv instanceof JoueurHumain) {
+                    for (Borne b2 : p.getPlateau().getBornes()) {
+                        if (!revendicables.contains(b2) && !b2.estRevendiquee() && b2.estComplete(j)
+                                && b2.aTroupeNonChoisie(adv) && rnd.nextBoolean()) {
+                            aRevendiquer.add(b2);
+                            stat("revendications tentees avant le choix de l'adversaire");
+                        }
+                    }
+                }
             }
             // une tentative sur une borne non revendicable
             Borne essai = hasard(p.getPlateau().getBornes());
             if (!revendicables.contains(essai)) {
                 String avant = signature(p);
-                check(!p.revendiquerBorne(essai) && avant.equals(signature(p)),
+                boolean acceptee;
+                try {
+                    acceptee = p.revendiquerBorne(essai);
+                } catch (CoupInvalideException e) {
+                    acceptee = false;
+                    check(action.getType() != TypeAction.PASSER,
+                            "revendiquer apres avoir passe : exception du moteur", e.getMessage());
+                }
+                check(!acceptee && avant.equals(signature(p)),
                         "revendication impossible refusee sans effet");
             }
             boolean finie = false;
@@ -1195,7 +1303,53 @@ public class TestApprofondi {
                 if (p.isMancheTerminee()) {
                     break;
                 }
-                check(p.revendiquerBorne(b2), "revendication acceptee", ctx);
+                Boolean attendu = true;
+                List<TroupeElite> configurees = new ArrayList<>();
+                if (j instanceof JoueurHumain) {
+                    boolean auHasard = rnd.nextInt(5) == 0;
+                    boolean colin = b2.getModesCombat().contains(ModeCombat.COLIN_MAILLARD);
+                    configurees = configurerTroupes(b2.getCartes(j), colin, auHasard);
+                    if (auHasard && !configurees.isEmpty()) {
+                        stat("troupes configurees au hasard avant de revendiquer");
+                    }
+                    Joueur adv = p.getAdversaire(j);
+                    check(b2.aTroupeNonChoisie(adv) == aTroupeNonChoisieRef(b2, adv),
+                            "troupe adverse a choisir = oracle", ctx);
+                    if (adv instanceof JoueurHumain && b2.aTroupeNonChoisie(adv)) {
+                        configurees.addAll(configurerTroupes(b2.getCartes(adv), colin, rnd.nextInt(3) == 0));
+                        stat("troupes choisies par l'adversaire au moment de la revendication");
+                    }
+                    if (!configurees.isEmpty()) {
+                        attendu = revendicableRef(p, s, b2, j);
+                    }
+                }
+                boolean ok;
+                try {
+                    ok = p.revendiquerBorne(b2);
+                } catch (CoupInvalideException e) {
+                    ok = false;
+                    check(false, "revendication refusee par une exception", ctx + " " + e.getMessage()
+                            + (action.getType() == TypeAction.PASSER ? " (apres avoir passe)" : ""));
+                }
+                if (attendu != null) {
+                    check(ok == attendu, "revendication acceptee selon la combinaison choisie", ctx);
+                }
+                if (!ok) {
+                    stat("revendications refusees apres le choix des troupes");
+                    for (TroupeElite t : configurees) {
+                        check(t.estConfiguree(), "choix de troupe definitif apres un refus", ctx);
+                    }
+                    check(!p.getBornesRevendicables(j).contains(b2) && !b2.aTroupeNonChoisie(p.getAdversaire(j)),
+                            "borne refusee : plus proposee pendant ce tour", ctx);
+                    boolean reessai;
+                    try {
+                        reessai = p.revendiquerBorne(b2);
+                    } catch (CoupInvalideException e) {
+                        reessai = false;
+                    }
+                    check(!reessai && !b2.estRevendiquee(), "borne refusee : seconde tentative refusee", ctx);
+                    continue;
+                }
                 check(b2.getProprietaire() == j && b2.getCartes(j).size() == capRef(b2),
                         "borne revendiquee avec une combinaison complete");
                 s.bornesFigees.put(b2.getNumero(), signatureBorne(p, b2));
@@ -1250,7 +1404,8 @@ public class TestApprofondi {
                 refuse(p, "revendiquer apres avoir pioche",
                         () -> fp.revendiquerBorne(fp.getPlateau().getBorne(1)));
             }
-            check(j.getMain().size() <= p.getTailleMain(), "limite de cartes en main en fin de tour",
+            int limite = p.getTailleMain() + (s.ravitaille.contains(j.getNom()) ? 1 : 0);
+            check(j.getMain().size() <= limite, "limite de cartes en main en fin de tour",
                     ctx + " main=" + j.getMain().size() + " apres " + nomAction(action));
             verifierInvariants(p, s, ctx + " apres pioche");
 
@@ -1348,13 +1503,15 @@ public class TestApprofondi {
         a.recevoirCarte(rav);
         check(a.getMain().size() == 7, "Ravitaillement : main pleine au depart");
         p.jouerAction(ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, rav, null));
-        check(a.getMain().size() == 8 && p.getNbRemisesEnAttente() == 1,
-                "Ravitaillement : 2 cartes piochees, 1 en trop a remettre");
-        Carte r = a.getMain().get(3);
-        p.remettreSousPioche(r);
-        check(a.getMain().size() == 7, "Ravitaillement : limite de 7 cartes respectee");
+        check(a.getMain().size() == 8 && p.getNbRemisesEnAttente() == 0,
+                "Ravitaillement : 2 cartes piochees, main de 8 autorisee");
         check(p.getTypesPiochePossibles().isEmpty(), "Ravitaillement : pas de pioche en plus");
         p.changerJoueur();
+        jouerAilleurs(p);
+        terminerTour(p);
+        p.jouerCarte(premiereClan(a), p.getPlateau().getBorne(2));
+        check(a.getMain().size() == 7 && p.getTypesPiochePossibles().isEmpty(),
+                "Ravitaillement : la main redescend a 7 sans piocher");
     }
 
     /** Partie tactique sans carte en main ni dans les pioches : les cartes inconnues sont maîtrisées. */
@@ -1383,6 +1540,15 @@ public class TestApprofondi {
         }
     }
 
+    static Carte premiereClan(Joueur j) {
+        for (Carte c : j.getMain()) {
+            if (c instanceof CarteClan) {
+                return c;
+            }
+        }
+        return null;
+    }
+
     static TroupeElite joker() {
         return new TroupeElite(nextId++, TypeTroupeElite.JOKER);
     }
@@ -1407,8 +1573,13 @@ public class TestApprofondi {
                 "Joker 1 : rouge 8, 9 + Joker = suite couleur, le brelan de 9 de A ne suffit pas");
         terminerTour(p1);
         p1.passer();
-        check(p1.revendiquerBorne(x) && x.getProprietaire() == b,
-                "Joker 1 : B revendique la borne avec sa suite couleur");
+        configurerTroupes(x.getCartes(b), false, false);
+        try {
+            check(p1.revendiquerBorne(x) && x.getProprietaire() == b,
+                    "Joker 1 : B revendique la borne avec sa suite couleur");
+        } catch (CoupInvalideException e) {
+            check(false, "Joker 1 : B ne peut plus que passer et ne peut pas revendiquer", e.getMessage());
+        }
 
         // 2. Le Joker ne gagne pas tout : 1, 5 + Joker ne donne qu'une somme.
         Partie p2 = partieVide();
@@ -1545,6 +1716,130 @@ public class TestApprofondi {
                 "Joker 6 : le Joker dans la main de A ne sert pas de preuve : refus");
     }
 
+    /**
+     * A ne peut plus que passer (aucune carte) alors qu'il a gagné la borne 9 :
+     * il doit pouvoir la revendiquer, sinon la manche finit par blocage.
+     */
+    static void testPasserPuisRevendiquer() throws Exception {
+        Partie p = partieVide();
+        Joueur a = p.getJoueurCourant();
+        Joueur b = p.getAdversaire(a);
+        for (int n = 1; n <= 9; n++) {
+            Borne bn = p.getPlateau().getBorne(n);
+            Joueur fort = (n % 2 == 1) ? a : b;
+            bn.poser(clan(Couleur.ROUGE, 9), fort);
+            bn.poser(clan(Couleur.BLEU, 9), fort);
+            bn.poser(clan(Couleur.VERT, 9), fort);
+            Joueur faible = p.getAdversaire(fort);
+            bn.poser(clan(Couleur.JAUNE, 1), faible);
+            bn.poser(clan(Couleur.MAUVE, 3), faible);
+            bn.poser(clan(Couleur.ORANGE, 5), faible);
+            if (n < 9) {
+                check(bn.revendiquer(fort, new ArrayList<Carte>()), "preparation : borne " + n);
+            }
+        }
+        Borne b9 = p.getPlateau().getBorne(9);
+        p.passer();
+        check(p.getBornesRevendicables(a).contains(b9),
+                "passer puis revendiquer : la borne gagnee est proposee");
+        try {
+            p.revendiquerBorne(b9);
+        } catch (CoupInvalideException e) {
+            check(false, "passer puis revendiquer : refuse par le moteur (" + e.getMessage() + ")");
+        }
+        if (!p.isMancheTerminee()) {
+            p.changerJoueur();
+            p.passer();
+            p.changerJoueur();
+        }
+        check(p.isMancheTerminee() && p.getGagnantManche() == a,
+                "passer puis revendiquer : A gagne avec sa 5e borne (sinon manche nulle par blocage)");
+    }
+
+    static boolean aTroupeNonChoisieRef(Borne b, Joueur j) {
+        List<Carte> cartes = b.getCartes(j);
+        if (cartes.size() != capRef(b)) {
+            return false;
+        }
+        for (Carte c : cartes) {
+            if (c instanceof TroupeElite && !((TroupeElite) c).estConfiguree()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * X revendique une borne où le côté de Y est complet avec un Joker non choisi :
+     * c'est Y qui choisit, et son choix décide du résultat.
+     */
+    static void testChoixAdversaire() throws Exception {
+        for (boolean bonChoix : new boolean[] {false, true}) {
+            Partie p = partieVide();
+            Joueur x = p.getJoueurCourant();
+            Joueur y = p.getAdversaire(x);
+            Borne b = p.getPlateau().getBorne(1);
+            b.poser(clan(Couleur.ROUGE, 6), x);
+            b.poser(clan(Couleur.ROUGE, 7), x);
+            b.poser(clan(Couleur.ROUGE, 8), x);
+            b.poser(clan(Couleur.BLEU, 9), y);
+            b.poser(clan(Couleur.BLEU, 8), y);
+            TroupeElite jk = joker();
+            b.poser(jk, y);
+            String cas = bonChoix ? "Y choisit BLEU 7 : " : "Y choisit VERT 1 : ";
+            check(b.aTroupeNonChoisie(y) && !b.aTroupeNonChoisie(x), cas + "Y doit choisir son Joker");
+            check(!p.getBornesRevendicables(x).contains(b),
+                    cas + "avant le choix, le Joker de Y compte au mieux (suite couleur 7-8-9)");
+            p.passer();
+            jk.choisirCouleur(bonChoix ? Couleur.BLEU : Couleur.VERT);
+            jk.choisirValeur(bonChoix ? 7 : 1);
+            boolean ok = p.revendiquerBorne(b);
+            if (bonChoix) {
+                check(!ok && !b.estRevendiquee(), cas + "la revendication de X est refusee");
+            } else {
+                check(ok && b.getProprietaire() == x, cas + "X prend la borne");
+            }
+            check(jk.estConfiguree() && !b.aTroupeNonChoisie(y), cas + "le choix de Y est definitif");
+            check(!p.getBornesRevendicables(x).contains(b), cas + "X ne peut plus revendiquer la borne");
+            if (bonChoix) {
+                check(!p.revendiquerBorne(b) && !b.estRevendiquee(),
+                        cas + "X ne peut pas reessayer pendant le meme tour");
+            }
+        }
+    }
+
+    /** Le joueur humain choisit la couleur et la valeur de sa troupe en revendiquant. */
+    static void testConfigurationTroupes() throws Exception {
+        Partie p = partieVide();
+        Joueur a = p.getJoueurCourant();
+        Joueur b = p.getAdversaire(a);
+        Borne x = p.getPlateau().getBorne(1);
+        x.poser(clan(Couleur.ROUGE, 8), a);
+        x.poser(clan(Couleur.ROUGE, 9), a);
+        x.poser(clan(Couleur.BLEU, 9), b);
+        x.poser(clan(Couleur.VERT, 9), b);
+        x.poser(clan(Couleur.JAUNE, 9), b);
+        TroupeElite jk = joker();
+        jouer(p, jk, x);
+        check(p.getBornesRevendicables(a).contains(x),
+                "troupe non choisie : elle compte pour sa meilleure valeur (suite couleur)");
+        check(!p.getBornesRevendicables(b).contains(x),
+                "troupe non choisie : l'adversaire ne peut pas revendiquer");
+        jk.choisirCouleur(Couleur.BLEU);
+        jk.choisirValeur(7);
+        check(!p.revendiquerBorne(x) && !x.estRevendiquee(),
+                "troupe mal choisie (suite simple) : revendication refusee");
+        check(jk.estConfiguree() && jk.toString().contains("BLEU 7"),
+                "troupe mal choisie : le choix reste definitif");
+        check(!p.getBornesRevendicables(a).contains(x),
+                "troupe mal choisie : la borne n'est plus revendicable par son proprietaire");
+        p.changerJoueur();
+        p.passer();
+        check(p.getBornesRevendicables(b).contains(x) && p.revendiquerBorne(x)
+                && x.getProprietaire() == b,
+                "troupe mal choisie : l'adversaire en profite et prend la borne");
+    }
+
     static void testEgaliteEtOrdre() throws Exception {
         Partie p = partie(ModePartie.TACTIQUE, false);
         Joueur a = p.getJoueurCourant();
@@ -1636,6 +1931,9 @@ public class TestApprofondi {
         cible("Ravitaillement", () -> testRavitaillementLimite());
         cible("Joker", () -> testJokerScenarios());
         cible("egalite", () -> testEgaliteEtOrdre());
+        cible("passer puis revendiquer", () -> testPasserPuisRevendiquer());
+        cible("configuration des troupes", () -> testConfigurationTroupes());
+        cible("choix des troupes par l'adversaire", () -> testChoixAdversaire());
         cible("encapsulation", () -> testEncapsulation());
         mesurerPireCas();
         System.out.println("4. Parties aleatoires (" + nbParties + ")");
