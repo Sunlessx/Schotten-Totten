@@ -2,6 +2,7 @@ package package_joueur;
 
 import java.util.List;
 
+import package_carte.Carte;
 import package_carte.TypePioche;
 import package_jeu.Partie;
 import package_plateau.Borne;
@@ -17,7 +18,7 @@ public class JoueurVirtuel extends Joueur {
     private final boolean adaptatif;
 
     /**
-     * Crée un joueur virtuel qui s'adapte pas .
+     * Crée un joueur virtuel qui garde toujours la même stratégie.
      *
      * @param nom le nom du joueur
      * @param strategie la stratégie de jeu du joueur
@@ -26,14 +27,15 @@ public class JoueurVirtuel extends Joueur {
     public JoueurVirtuel(String nom, Strategie strategie) {
         this(nom, strategie, false);
     }
-    
+
     /**
-     * Crée un joueur virtuel qui s'adapte en fonction
-     * du nombre de bornes revendiquées par l'adversaire.
+     * Crée un joueur virtuel. S'il est adaptatif, il joue la stratégie simple
+     * puis passe à la stratégie défensive dès que l'adversaire possède trois
+     * bornes.
      *
      * @param nom le nom du joueur
-     * @param strategie la stratégie de jeu du joueur
-     * @param adaptatif si le joueur est adaptatif ou pas
+     * @param strategie la stratégie de départ du joueur
+     * @param adaptatif {@code true} pour changer de stratégie selon la partie
      * @throws IllegalArgumentException si la stratégie est nulle
      */
     public JoueurVirtuel(String nom, Strategie strategie, boolean adaptatif) {
@@ -63,13 +65,12 @@ public class JoueurVirtuel extends Joueur {
         }
         this.strategie = strategie;
     }
-   
-    
+
     /**
-     * Adapte la stratégie du joueur en fonction
-     * du nombre de bornes revendiquées par l'adversaire
-     * 
-     * @param partie
+     * Choisit la stratégie selon le nombre de bornes de l'adversaire :
+     * défensive à partir de trois, simple sinon.
+     *
+     * @param partie la partie en cours
      */
     private void adapterStrategie(Partie partie) {
         Joueur adversaire = partie.getAdversaire(this);
@@ -93,7 +94,7 @@ public class JoueurVirtuel extends Joueur {
      * @return l'action choisie
      */
     public ActionJeu choisirAction(Partie partie) {
-    	if (adaptatif) {
+        if (adaptatif) {
             adapterStrategie(partie);
         }
         return strategie.choisirAction(partie, this);
@@ -117,5 +118,15 @@ public class JoueurVirtuel extends Joueur {
      */
     public List<Borne> choisirRevendications(Partie partie) {
         return strategie.choisirRevendications(partie, this);
+    }
+
+    /**
+     * Choisit une carte de la main à remettre sous sa pioche, après un
+     * Chasseur de tête.
+     *
+     * @return la carte choisie
+     */
+    public Carte choisirCarteARemettre() {
+        return strategie.choisirCarteARemettre(this);
     }
 }

@@ -11,6 +11,8 @@ import package_carte.Carte;
 import package_carte.CarteClan;
 import package_carte.CarteRuse;
 import package_carte.CarteTactique;
+import package_carte.Couleur;
+import package_carte.TroupeElite;
 import package_carte.TypePioche;
 import package_jeu.CoupInvalideException;
 import package_jeu.EtatPartie;
@@ -252,20 +254,27 @@ public class ControleurConsole {
 
     private void jouerTourVirtuel(Partie partie, JoueurVirtuel joueur)
             throws CoupInvalideException {
-    	Strategie ancienneStrategie = joueur.getStrategie();
-    	ActionJeu action = joueur.choisirAction(partie);
-    	if (ancienneStrategie != joueur.getStrategie()) {
-    	    if (joueur.getStrategie() instanceof StrategieDefensive) {
-    	        vue.afficher(joueur.getNom()
-    	                + " adopte une stratégie défensive.");
-    	    } else {
-    	        vue.afficher(joueur.getNom()
-    	                + " adopte une stratégie simple.");
-    	    }
-    	}
-    	
+        Strategie ancienneStrategie = joueur.getStrategie();
+        ActionJeu action = joueur.choisirAction(partie);
+        if (ancienneStrategie != joueur.getStrategie()) {
+            if (joueur.getStrategie() instanceof StrategieDefensive) {
+                vue.afficher(joueur.getNom()
+                        + " adopte une stratégie défensive.");
+            } else {
+                vue.afficher(joueur.getNom()
+                        + " adopte une stratégie simple.");
+            }
+        }
+
         partie.jouerAction(action);
         vue.afficher(joueur.getNom() + " " + action + ".");
+
+        while (partie.getNbRemisesEnAttente() > 0) {
+            Carte carte = joueur.choisirCarteARemettre();
+            partie.remettreSousPioche(carte);
+            vue.afficher(joueur.getNom()
+                    + " remet une carte sous sa pioche.");
+        }
 
         for (Borne borne : joueur.choisirRevendications(partie)) {
             if (partie.revendiquerBorne(borne)) {
@@ -306,6 +315,51 @@ public class ControleurConsole {
         demanderPioche(partie);
         partie.changerJoueur();
         return true;
+    }
+
+    /**
+     * Revendique une borne. Le joueur choisit d'abord la couleur et la valeur
+     * de ses troupes d'élite, puis l'adversaire humain choisit celles des
+     * siennes. Ces choix sont définitifs, même si la revendication échoue. Les
+     * troupes d'un joueur virtuel prennent leur meilleure valeur.
+     */
+    private boolean revendiquerAvecChoix(Partie partie, Joueur joueur, Borne borne)
+            throws CoupInvalideException {
+        configurerTroupes(borne.getCartes(joueur));
+        Joueur adversaire = partie.getAdversaire(joueur);
+        if (!(adversaire instanceof JoueurVirtuel) && borne.aTroupeNonChoisie(adversaire)) {
+            vue.afficher(joueur.getNom() + " revendique la borne " + borne.getNumero() + ". "
+                    + adversaire.getNom() + ", choisissez vos troupes d'élite :");
+            configurerTroupes(borne.getCartes(adversaire));
+        }
+        return partie.revendiquerBorne(borne);
+    }
+
+    private void configurerTroupes(List<Carte> cartes) {
+        for (Carte carte : cartes) {
+            if (carte instanceof TroupeElite && !((TroupeElite) carte).estConfiguree()) {
+                demanderConfiguration((TroupeElite) carte);
+            }
+        }
+    }
+
+    /**
+     * Bornes que le joueur peut revendiquer, plus celles où l'adversaire humain
+     * doit encore choisir ses troupes d'élite : la revendication dépend alors
+     * de son choix.
+     */
+    private List<Borne> getBornesProposees(Partie partie, Joueur joueur) {
+        List<Borne> revendicables = partie.getBornesRevendicables(joueur);
+        Joueur adversaire = partie.getAdversaire(joueur);
+        List<Borne> bornes = new ArrayList<>();
+        for (Borne b : partie.getPlateau().getBornes()) {
+            if (revendicables.contains(b) || (!(adversaire instanceof JoueurVirtuel)
+                    && !b.estRevendiquee() && b.estComplete(joueur)
+                    && b.aTroupeNonChoisie(adversaire))) {
+                bornes.add(b);
+            }
+        }
+        return bornes;
     }
 
     /**
@@ -367,6 +421,11 @@ public class ControleurConsole {
                     + "vous en avez déjà joué une de plus que votre adversaire.");
             return null;
         }
+        if (TroupeElite.estJoker(tactique) && joueur.aDejaJoueJoker()) {
+            vue.afficherErreur("Vous avez déjà posé un Joker cette manche : "
+                    + "le second reste dans votre main.");
+            return null;
+        }
         if (!tactique.peutEtreJouee(partie, joueur)) {
             vue.afficherErreur("Cette carte ne peut pas être jouée actuellement.");
             return null;
@@ -401,7 +460,6 @@ public class ControleurConsole {
         int restantClan = partie.getPiocheClan().getNombreCartes();
         int restantTactique = partie.getPiocheTactique().getNombreCartes();
         List<TypePioche> sources = new ArrayList<>();
-
         for (int i = 1; i <= Partie.NB_PIOCHES_CHASSEUR; i++) {
             TypePioche choix;
             if (restantClan == 0 || restantTactique == 0) {
@@ -516,7 +574,7 @@ public class ControleurConsole {
     private void demanderRevendications(Partie partie, Joueur joueur)
             throws CoupInvalideException {
         while (!partie.isMancheTerminee()) {
-            List<Borne> possibles = partie.getBornesRevendicables(joueur);
+            List<Borne> possibles = getBornesProposees(partie, joueur);
             if (possibles.isEmpty()) {
                 return;
             }
@@ -528,8 +586,13 @@ public class ControleurConsole {
             Borne borne = trouverBorne(saisie, possibles);
             if (borne == null) {
                 vue.afficherErreur("Cette borne n'est pas revendicable.");
-            } else if (partie.revendiquerBorne(borne)) {
+            } else if (revendiquerAvecChoix(partie, joueur, borne)) {
                 vue.afficher(joueur.getNom() + " revendique la borne " + borne.getNumero() + " !");
+            } else {
+                vue.afficherErreur("Revendication refusée : la combinaison de "
+                        + joueur.getNom() + " ne bat pas celle de "
+                        + partie.getAdversaire(joueur).getNom()
+                        + ". Les troupes choisies le restent.");
             }
         }
     }
@@ -549,6 +612,26 @@ public class ControleurConsole {
         }
         Carte carte = partie.piocher(choix);
         vue.afficher(" Vous piochez : " + carte);
+    }
+
+    private void demanderConfiguration(TroupeElite troupe) {
+        vue.afficher("Configuration de : " + troupe.getNom() + " (choix définitif)");
+        Couleur[] couleurs = Couleur.values();
+
+        for (int i = 0; i < couleurs.length; i++) {
+            vue.afficher((i + 1) + ". " + couleurs[i]);
+        }
+        int choix = lireEntier("Choisissez une couleur : ",
+                1, couleurs.length);
+        troupe.choisirCouleur(couleurs[choix - 1]);
+        int[] valeurs = troupe.getValeursPossibles();
+        if (valeurs.length == 1) {
+            troupe.choisirValeur(valeurs[0]);
+        } else {
+            int valeur = lireEntier("Choisissez une valeur : ",
+                    valeurs[0], valeurs[valeurs.length - 1]);
+            troupe.choisirValeur(valeur);
+        }
     }
 
     private Borne choisirBorne(String invite, List<Borne> options) {

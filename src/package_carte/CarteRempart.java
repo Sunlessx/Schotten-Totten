@@ -55,5 +55,6 @@ public class CarteRempart extends CarteTactique {
                     "Le Rempart ne peut pas être posé sur cette borne.");
         }
         borne.proteger(j);
+        p.defausser(this);
     }
 }

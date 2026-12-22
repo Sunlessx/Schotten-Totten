@@ -5,9 +5,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import package_carte.Carte;
-import package_carte.TroupeElite;
-import package_carte.TypeTroupeElite;
 import package_joueur.Joueur;
 
 /**
@@ -102,25 +99,5 @@ public class Plateau implements Serializable {
             }
         }
         return false;
-    }
-
-    /**
-     * Compte les troupes d'élite d'un type donné posées du côté d'un joueur,
-     * sur toutes les bornes (revendiquées ou non).
-     *
-     * @param j le joueur
-     * @param type le type de troupe recherché
-     * @return le nombre de troupes de ce type
-     */
-    public int compterTroupes(Joueur j, TypeTroupeElite type) {
-        int total = 0;
-        for (Borne b : bornes) {
-            for (Carte c : b.getCartes(j)) {
-                if (c instanceof TroupeElite && ((TroupeElite) c).getType() == type) {
-                    total++;
-                }
-            }
-        }
-        return total;
     }
 }

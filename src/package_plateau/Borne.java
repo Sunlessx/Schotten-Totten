@@ -10,6 +10,7 @@ import java.util.Set;
 import package_carte.Carte;
 import package_carte.CarteEvaluable;
 import package_carte.CarteModeCombat;
+import package_carte.TroupeElite;
 import package_combinaison.Combinaison;
 import package_combinaison.EvaluateurCombinaison;
 import package_joueur.Joueur;
@@ -35,7 +36,8 @@ public class Borne implements Serializable {
     private Joueur joueur1;
     private Joueur joueur2;
     private Joueur premierJoueurComplet;
-    private Joueur coteProtege;
+    private boolean protegeJ1;
+    private boolean protegeJ2;
 
     /**
      * Crée une borne vide.
@@ -53,7 +55,6 @@ public class Borne implements Serializable {
         cartesModeCombat = new ArrayList<>();
         proprietaire = null;
         premierJoueurComplet = null;
-        coteProtege = null;
         capaciteParCote = CAPACITE_NORMALE;
     }
 
@@ -141,6 +142,26 @@ public class Borne implements Serializable {
     }
 
     /**
+     * Indique si un joueur a complété son côté sans avoir encore choisi la
+     * couleur et la valeur de l'une de ses troupes d'élite : il devra la
+     * choisir quand l'adversaire revendiquera la borne.
+     *
+     * @param j le joueur
+     * @return {@code true} si le côté est complet avec une troupe non choisie
+     */
+    public boolean aTroupeNonChoisie(Joueur j) {
+        if (!estComplete(j)) {
+            return false;
+        }
+        for (Carte c : getCartesInternes(j)) {
+            if (c instanceof TroupeElite && !((TroupeElite) c).estConfiguree()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Pose une carte du côté d'un joueur.
      *
      * @param c la carte à poser
@@ -190,9 +211,6 @@ public class Borne implements Serializable {
         if (joueur1 == null || joueur2 == null) {
             return false;
         }
-        if (c.getType() == null || c.getType() == ModeCombat.NORMAL) {
-            return false;
-        }
         if (possedeModeCombat(c.getType())) {
             return false;
         }
@@ -206,29 +224,23 @@ public class Borne implements Serializable {
 
     /**
      * Protège les cartes d'un joueur sur cette borne contre la Banshee et le
-     * Traître (extension Rempart).
+     * Traître (extension Rempart). Chaque joueur peut protéger son côté.
      *
      * @param j le joueur protégé
      * @return {@code true} si la protection a été posée
      */
     public boolean proteger(Joueur j) {
-        if (proprietaire != null || j == null || coteProtege != null) {
+        if (proprietaire != null || j == null || estProtegee(j)) {
             return false;
         }
-        if (j != joueur1 && j != joueur2) {
+        if (j == joueur1) {
+            protegeJ1 = true;
+        } else if (j == joueur2) {
+            protegeJ2 = true;
+        } else {
             return false;
         }
-        coteProtege = j;
         return true;
-    }
-
-    /**
-     * Retourne le joueur dont les cartes sont protégées par un Rempart.
-     *
-     * @return le joueur protégé, ou {@code null} s'il n'y a pas de Rempart
-     */
-    public Joueur getCoteProtege() {
-        return coteProtege;
     }
 
     /**
@@ -238,7 +250,8 @@ public class Borne implements Serializable {
      * @return {@code true} si le côté du joueur est protégé par un Rempart
      */
     public boolean estProtegee(Joueur j) {
-        return j != null && j == coteProtege;
+        return (j != null && j == joueur1 && protegeJ1)
+                || (j != null && j == joueur2 && protegeJ2);
     }
 
     /**
@@ -317,13 +330,22 @@ public class Borne implements Serializable {
         if (cartesDisponibles == null) {
             return false;
         }
+        // Un adversaire qui a déjà posé un Joker ne peut pas poser le second.
+        List<Carte> cartesPossibles = new ArrayList<>();
+        for (Carte c : cartesDisponibles) {
+            if (!adversaire.aDejaJoueJoker() || !TroupeElite.estJoker(c)) {
+                cartesPossibles.add(c);
+            }
+        }
         boolean adversairePeutGagner = evaluateur.peutBattre(
-                combinaisonJoueur, getCartes(adversaire), cartesDisponibles, modesCombat);
+                combinaisonJoueur, getCartes(adversaire), cartesPossibles, modesCombat);
         return !adversairePeutGagner;
     }
 
     /**
-     * Revendique la borne pour un joueur si les conditions sont remplies.
+     * Revendique la borne pour un joueur si les conditions sont remplies. Les
+     * troupes d'élite du joueur dont il n'a pas choisi la couleur et la valeur
+     * (joueur virtuel) prennent alors les meilleures possibles.
      *
      * @param j le joueur qui revendique
      * @param cartesDisponibles les cartes que l'adversaire pourrait encore
@@ -335,6 +357,7 @@ public class Borne implements Serializable {
         if (!peutRevendiquer(j, cartesDisponibles)) {
             return false;
         }
+        new EvaluateurCombinaison().configurerTroupes(getCartes(j), getModesCombat());
         proprietaire = j;
         return true;
     }
@@ -346,24 +369,6 @@ public class Borne implements Serializable {
      */
     public int getNumero() {
         return numero;
-    }
-
-    /**
-     * Retourne les cartes du premier joueur.
-     *
-     * @return les cartes du côté du joueur 1
-     */
-    public List<Carte> getCartesJ1() {
-        return Collections.unmodifiableList(cartesJ1);
-    }
-
-    /**
-     * Retourne les cartes du second joueur.
-     *
-     * @return les cartes du côté du joueur 2
-     */
-    public List<Carte> getCartesJ2() {
-        return Collections.unmodifiableList(cartesJ2);
     }
 
     /**
@@ -387,15 +392,12 @@ public class Borne implements Serializable {
     /**
      * Retourne les modes de combat actifs sur la borne.
      *
-     * @return les modes actifs, ou {@link ModeCombat#NORMAL} s'il n'y en a aucun
+     * @return les modes actifs (ensemble vide en règle normale)
      */
     public Set<ModeCombat> getModesCombat() {
         Set<ModeCombat> modes = new HashSet<>();
         for (CarteModeCombat c : cartesModeCombat) {
             modes.add(c.getType());
-        }
-        if (modes.isEmpty()) {
-            modes.add(ModeCombat.NORMAL);
         }
         return modes;
     }

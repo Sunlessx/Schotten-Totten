@@ -6,8 +6,10 @@ import java.util.Random;
 
 import package_carte.Carte;
 import package_carte.CarteClan;
+import package_carte.CarteRuse;
 import package_carte.TroupeElite;
 import package_carte.TypePioche;
+import package_carte.TypeRuse;
 import package_combinaison.Combinaison;
 import package_combinaison.EvaluateurCombinaison;
 import package_combinaison.TypeCombinaison;
@@ -56,6 +58,10 @@ public abstract class StrategieBase implements Strategie {
 
     @Override
     public ActionJeu choisirAction(Partie partie, Joueur joueur) {
+        ActionJeu ruse = essayerRusePioche(partie, joueur);
+        if (ruse != null) {
+            return ruse;
+        }
         Carte meilleureCarte = null;
         Borne meilleureBorne = null;
         int meilleurScore = Integer.MIN_VALUE;
@@ -91,12 +97,25 @@ public abstract class StrategieBase implements Strategie {
                 ? TypeAction.POSER_CARTE : TypeAction.JOUER_TACTIQUE;
         return ActionJeu.jouer(type, meilleureCarte, meilleureBorne);
     }
+    
+    /**
+     * Retourne la probabilité de choisir la pioche Tactique (25%).
+     *
+     * @return la probabilité en pourcentage
+     */
+    protected int probabilitePiocheTactique() {
+        return 25;
+    }
 
     @Override
     public TypePioche choisirPioche(Partie partie, Joueur joueur) {
         List<TypePioche> possibles = partie.getTypesPiochePossibles();
         if (possibles.isEmpty()) {
             return null;
+        }
+        if (possibles.contains(TypePioche.TACTIQUE)
+                && hasard.nextInt(100) < probabilitePiocheTactique()) {
+            return TypePioche.TACTIQUE;
         }
         return possibles.get(0);
     }
@@ -215,5 +234,77 @@ public abstract class StrategieBase implements Strategie {
             return somme / valeurs.length;
         }
         return 0;
+    }
+
+    private ActionJeu essayerRusePioche(Partie partie, Joueur joueur) {
+        for (Carte carte : joueur.getMain()) {
+            if (!(carte instanceof CarteRuse)
+                    || !partie.peutJouer(joueur, carte)) {
+                continue;
+            }
+            CarteRuse ruse = (CarteRuse) carte;
+            if (ruse.getType() == TypeRuse.RAVITAILLEMENT) {
+                return ActionJeu.jouer(
+                        TypeAction.JOUER_TACTIQUE, ruse, null);
+            }
+            if (ruse.getType() == TypeRuse.CHASSEUR_DE_TETE) {
+                int clan = partie.getPiocheClan().getNombreCartes();
+                // peutJouer garantit qu'il reste au moins trois cartes
+                List<TypePioche> sources = new ArrayList<>();
+                for (int i = 0; i < Partie.NB_PIOCHES_CHASSEUR; i++) {
+                    if (clan > 0) {
+                        sources.add(TypePioche.CLAN);
+                        clan--;
+                    } else {
+                        sources.add(TypePioche.TACTIQUE);
+                    }
+                }
+                return ActionJeu.jouer(TypeAction.JOUER_TACTIQUE, ruse, null)
+                        .avecSourcesPioche(sources);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Indique si cette stratégie sait jouer une carte : les cartes qu'elle ne
+     * joue pas sont remises en premier sous la pioche après un Chasseur de tête.
+     *
+     * @param carte la carte testée
+     * @return {@code true} si la stratégie peut jouer cette carte
+     */
+    protected boolean estCarteSupportee(Carte carte) {
+        if (carte instanceof CarteClan
+                || carte instanceof TroupeElite) {
+            return true;
+        }
+        if (carte instanceof CarteRuse) {
+            TypeRuse type = ((CarteRuse) carte).getType();
+            return type == TypeRuse.CHASSEUR_DE_TETE
+                    || type == TypeRuse.RAVITAILLEMENT;
+        }
+        return false;
+    }
+
+    @Override
+    public Carte choisirCarteARemettre(Joueur joueur) {
+        Carte moinsUtile = null;
+        int minimum = Integer.MAX_VALUE;
+        for (Carte carte : joueur.getMain()) {
+            int score;
+            if (!estCarteSupportee(carte)
+                    || (TroupeElite.estJoker(carte) && joueur.aDejaJoueJoker())) {
+                score = 0;
+            } else if (carte instanceof CarteClan) {
+                score = valeurEstimee(carte);
+            } else {
+                score = 10;
+            }
+            if (score < minimum) {
+                minimum = score;
+                moinsUtile = carte;
+            }
+        }
+        return moinsUtile;
     }
 }

@@ -79,18 +79,6 @@ public class Partie implements Serializable {
     private int remisesEnAttente;
 
     /**
-     * Crée une partie d'une seule manche, sans extensions.
-     *
-     * @param joueur1 le premier joueur
-     * @param joueur2 le second joueur
-     * @param mode le mode de jeu
-     * @throws IllegalArgumentException si les joueurs sont nuls ou identiques
-     */
-    public Partie(Joueur joueur1, Joueur joueur2, ModePartie mode) {
-        this(joueur1, joueur2, mode, false, 1);
-    }
-
-    /**
      * Crée une partie. Elle doit ensuite être démarrée avec
      * {@link #initialiser()}.
      *
@@ -261,24 +249,6 @@ public class Partie implements Serializable {
      */
     public EtatPartie getEtat() {
         return etat;
-    }
-
-    /**
-     * Retourne le mode de jeu.
-     *
-     * @return le mode de jeu
-     */
-    public ModePartie getMode() {
-        return mode;
-    }
-
-    /**
-     * Indique si les cartes d'extension sont utilisées.
-     *
-     * @return {@code true} si les extensions sont activées
-     */
-    public boolean isExtensions() {
-        return extensions;
     }
 
     /**
@@ -586,7 +556,10 @@ public class Partie implements Serializable {
     }
 
     /**
-     * Le joueur courant passe son tour sans jouer de carte.
+     * Le joueur courant passe son tour sans jouer de carte. Il peut ensuite
+     * revendiquer des bornes comme après avoir joué : sinon, un joueur dont
+     * tous les côtés sont complets ne pourrait plus jamais prendre une borne
+     * qu'il a gagnée.
      *
      * @throws CoupInvalideException si une carte Clan est jouable
      */
@@ -832,19 +805,27 @@ public class Partie implements Serializable {
             throw new CoupInvalideException("Il faut choisir exactement "
                     + NB_PIOCHES_CHASSEUR + " pioches.");
         }
+        int nbClan = 0;
+        int nbTactique = 0;
         for (TypePioche type : sources) {
             if (type == null) {
                 throw new CoupInvalideException("Pioche invalide.");
             }
-        }
-        for (TypePioche type : sources) {
-            Pioche pioche = getPioche(type);
-            if (pioche != null && !pioche.estVide()) {
-                j.recevoirCarte(pioche.tirer());
+            if (type == TypePioche.CLAN) {
+                nbClan++;
+            } else {
+                nbTactique++;
             }
         }
-        // La carte Chasseur de tête est encore en main : elle sera retirée ensuite.
-        remisesEnAttente = Math.min(CARTES_A_REMETTRE, j.getMain().size() - 1);
+        if (nbClan > piocheClan.getNombreCartes()
+                || nbTactique > piocheTactique.getNombreCartes()) {
+            throw new CoupInvalideException(
+                    "Nombre de cartes insuffisant dans les pioches choisies.");
+        }
+        for (TypePioche type : sources) {
+            j.recevoirCarte(getPioche(type).tirer());
+        }
+        remisesEnAttente = CARTES_A_REMETTRE;
     }
 
     /**
